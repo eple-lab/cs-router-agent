@@ -14,13 +14,14 @@
 2026-12-22  eple  세부 기준에 반품 배송비 추가
 2026-12-22  eple  용건이 두 개일 때 진행 중인 반품·교환 건을 먼저 보게 함
 2026-12-22  eple  Decisions 라우터에 용건이 두 개인지 묻는 질문(two) 추가
+2026-12-22  eple  규칙을 매뉴얼 기준으로 다시 씀
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Callable, Sequence
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, Field
 
@@ -32,14 +33,24 @@ LLM_MODEL = "gpt-5.6-luna"
 DECISION_MODEL = "gpt-6-luna"
 MAX_QUESTION_CHARS = 1000
 
-# 위에서부터 처음 걸린 규칙을 쓴다. 순서가 곧 우선순위다.
+class Rule(NamedTuple):
+    basis: str  # 매뉴얼의 근거
+    pattern: str
+    route: str
+
+
+# 규칙 라우터의 기준은 매뉴얼이다. 위에서부터 처음 걸린 규칙을 쓴다.
+# 순서는 1.2의 우선순위(범위 밖 -> 교환·반품 -> 나머지)를 따르고, 나머지는 좁은 것부터 본다.
+# 점수를 보고 단어를 더하지 않는다. 바꾸려면 매뉴얼에서 근거를 찾는다.
 RULES = [
-    (r"환불|반품|교환|취소|반송|수거|검품", "RETURN_REFUND"),
-    (r"배송비|택배비|무료\s?배송|배송|택배|출고|도착|언제\s?(오|와)|어디쯤", "SHIPPING"),
-    (r"주문할|구매할게|살게요|사고\s?싶|결제|주문\s?가능|구매\s?가능|낱개|따로|단품", "ORDER_PLACE"),
-    (r"구성|포함|소재|재질|사이즈|치수|재고|정품|색상|품질|몇\s?(장|개)", "PRODUCT_INFO"),
-    (r"매장|오프라인|지점|영업\s?시간|주차", "OTHER"),
-    (r"부탁드려요|넣어주시면|해주세요|주문하고", "ORDER_PLACE"),  # 넓은 표현이라 맨 뒤에서만 본다
+    Rule("7.1 응대 범위 밖, 2.1 온라인 주문만", r"매장|오프라인|지점|영업\s?시간|주차|다른\s?(사이트|쇼핑몰)|오픈마켓|제휴|제조사|수리|(?<![a-z])a/?s(?![a-z])", "OTHER"),
+    Rule("5장·6장 교환·반품·환불. 반품 배송비(6.1)도 여기라서 배송보다 먼저", r"환불|반품|교환|취소|반송|수거|검품|불량|하자|오배송|파손", "RETURN_REFUND"),
+    Rule("4장 배송. 무료배송 조건(4.2), 특수배송(4.5)", r"배송|택배|출고|발송|송장|도착|퀵\s?서비스|언제\s?(오|와)|어디쯤|받아\s?볼", "SHIPPING"),
+    Rule("2.2·부록 A 개별 구매 가능 여부", r"낱개|단품|따로\s?(살|사고|파|팔|판매|구매)", "ORDER_PLACE"),
+    Rule("1.1 세트로만 파는지는 구성을 알고 싶은 것", r"세트로만|구성\s?그대로", "PRODUCT_INFO"),
+    Rule("1.1 바로 구매를 진행할 의사. 이미 한 주문은 뺀다", r"주문\s?(할|하려|하고|하면|해\s?주|넣|가능|진행)|구매\s?(할|하려|하고|하는|가능)|결제|살\s?(게|수)|사고\s?싶|할게요", "ORDER_PLACE"),
+    Rule("1.1·2.4 수량이나 옵션을 정해 달라는 말", r"(으로|로|개|벌|장|켤레|하나|만)\s?(해\s?)?(주세요|주시|부탁)", "ORDER_PLACE"),
+    Rule("3장·부록 A 상품 정보, 재입고", r"구성|포함|들어\s?있|소재|재질|혼용률|사이즈|치수|실측|길이|원산지|재고|품절|단종|재입고|정품|보증서|색상|품질", "PRODUCT_INFO"),
 ]
 
 ROUTE_GUIDE = """너는 온라인 쇼핑몰 '모두몰'의 고객 문의를 분류한다. 문의 한 건을 읽고 다섯 유형 중 하나를 고른다.
@@ -155,12 +166,12 @@ def _guide_for(examples: Examples, detail: bool) -> Callable[[str], str]:
 
 
 def rule_classify(state: dict) -> dict:
-    """키워드 규칙으로 분류한다. 비교할 기준 점수를 만든다."""
-    for pattern, route in RULES:
-        found = re.search(pattern, state["question"])
+    """매뉴얼에서 뽑은 규칙으로 분류한다. 에이전트는 쓰지 않고, 모델이 얼마나 나은지 비교할 때 쓴다."""
+    for basis, pattern, route in RULES:
+        found = re.search(pattern, state["question"].lower())
         if found:
-            return {"route": route, "confidence": 0.8, "reason": f"키워드 '{found.group()}'"}
-    return {"route": "OTHER", "confidence": 0.3, "reason": "걸리는 키워드가 없음"}
+            return {"route": route, "confidence": 0.8, "reason": f"'{found.group()}' - 매뉴얼 {basis}"}
+    return {"route": "OTHER", "confidence": 0.3, "reason": "걸리는 규칙이 없음"}
 
 
 def make_llm_classifier(client, examples: Examples = (), detail: bool = False, model: str = LLM_MODEL) -> Classifier:

@@ -19,6 +19,7 @@ import pytest
 from cs_router import answer as ans
 from cs_router import evaluation as ev
 from cs_router import routers as r
+from cs_router.data import ROUTES
 from cs_router.graph import ask, build_agent
 
 MANUAL = "# 매뉴얼\n" + "\n".join(f"## {n}. 제목\n{n}장 내용" for n in range(10))
@@ -77,6 +78,24 @@ def test_bad_input(bad):
 ])
 def test_rules(question, route):
     assert r.rule_classify({"question": question})["route"] == route
+
+
+@pytest.mark.parametrize("question,route", [  # 매뉴얼 1.1의 예시와 2.1, 6.1, 7.1, 부록 A의 기준
+    ("이 목걸이에 달린 펜던트만 따로 살 순 없어요?", "ORDER_PLACE"),
+    ("이 스킨이랑 로션은 꼭 같이 세트로만 살 수 있나요?", "PRODUCT_INFO"),
+    ("언제 환불되나요?", "RETURN_REFUND"),
+    ("매장 재고 알려 주세요", "OTHER"),
+    ("다른 사이트에서 산 건데 반품되나요?", "OTHER"),
+    ("반품하면 배송비는 누가 내나요?", "RETURN_REFUND"),
+    ("재입고 언제 되나요?", "PRODUCT_INFO"),
+    ("canvas 가방 소재 알려 주세요", "PRODUCT_INFO"),
+])
+def test_rules_follow_the_manual(question, route):
+    assert r.rule_classify({"question": question})["route"] == route
+
+
+def test_every_rule_has_a_basis():
+    assert all(rule.basis and rule.route in ROUTES for rule in r.RULES)
 
 
 def test_llm_wraps_inquiry_and_handles_no_answer():
