@@ -305,3 +305,15 @@ def test_external_order_is_marked_in_every_order_tool(admin):
     for tool in ("get_order_status", "get_return_status"):
         assert admin.call(tool, {"order_id": "O-1009"})["is_external_channel"] is True
     assert policy(admin, "1009")["is_external_channel"] is True
+
+
+def test_return_fees_and_opened_cosmetics(admin):
+    assert policy(admin, "1004")["return_fees"]["change_of_mind_whole"] == 5000
+    assert policy(admin, product="트렌치코트")["return_fees"] is None
+    assert "상담원" in policy(admin, "1010")["defect_exception"] and "상담원" not in policy(admin, "1004")["defect_exception"]
+
+
+def test_waiting_option_is_not_for_sale(admin):
+    jacket = admin.call("get_restock_info", {"product": "가죽 자켓"})
+    assert "살 수 없고" in jacket["option_status"] and jacket["expected_date"] == "2026-09-01"
+    assert "option_status" not in admin.call("get_restock_info", {"product": "스니커즈"})

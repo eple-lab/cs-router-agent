@@ -93,7 +93,7 @@ def test_decision_choice_and_refusal():
     good = NS(name="route", type="choice", choice="SHIPPING", confidence=0.7,
               probabilities=[NS(value="OTHER", probability=0.2), NS(value="SHIPPING", probability=0.8)])
     make = lambda a: r.make_decision_classifier(NS(decisions=NS(create=lambda **kw: NS(answers=[a]))))
-    assert make(good)({"question": "q"}) == {"route": "SHIPPING", "confidence": 0.7, "reason": "SHIPPING 0.80, OTHER 0.20", "other": 0.2}
+    assert make(good)({"question": "q"}) == {"route": "SHIPPING", "confidence": 0.7, "reason": "SHIPPING 0.80, OTHER 0.20", "other": 0.2, "best_inside": "SHIPPING"}
     assert make(NS(name="route", type="refusal"))({"question": "q"})["confidence"] == 0
 
 

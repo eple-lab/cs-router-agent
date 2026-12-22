@@ -3,6 +3,7 @@
 하는 일
 1. 모델이 조회 도구를 고르고, 코드가 실행해 결과를 돌려준다. 한 답변에 최대 3번이다.
 2. 자료에 없는 숫자나 할 수 없는 처리를 약속하는 말이 있으면 한 번 다시 쓰게 하고, 그래도 있으면 보내지 않고 상담원에게 넘긴다.
+   반품·교환을 할 수 있다고 안내하면서 배송비를 빠뜨려도 한 번 다시 쓰게 한다.
 3. 반품 처리 기간을 넘긴 건은 현재 상태를 알리고 상담원에게 넘긴다.
 4. 다른 사이트에서 산 주문이면 그쪽 고객센터를 안내하고 범위 밖으로 처리한다.
 5. 조회만 한다. 고객이 접수, 변경, 환불 같은 처리를 원하면 상담원에게 넘긴다.
@@ -14,6 +15,7 @@
 2026-12-22  eple  처음 작성 — 조회 도구를 쓰는 답변
 2026-12-22  eple  다른 사이트 주문 처리, 접수된 반품 안내 추가
 2026-12-22  eple  할 수 없는 처리를 약속하는 말 검사, 처리 요청은 상담원 이관
+2026-12-22  eple  반품·교환 안내에 배송비가 빠지면 다시 쓰기
 """
 
 from __future__ import annotations
@@ -41,7 +43,8 @@ PROMISE = re.compile(
 )
 UNGROUNDED_MESSAGE = "정확한 값을 다시 확인해야 해서 상담원에게 연결해 드리겠습니다."
 ACTION_MESSAGE = "요청하신 처리는 상담원이 도와드려야 합니다. 상담원에게 연결해 드리겠습니다."
-REWRITE = """방금 답변에 자료에 없는 숫자가 있거나, 네가 할 수 없는 처리를 해 주겠다는 말이 있다. 고쳐서 다시 쓴다.
+REWRITE = """방금 답변에 자료에 없는 숫자나 네가 할 수 없는 처리를 해 주겠다는 말이 있거나, 반품·교환 배송비가 빠졌다. 고쳐서 다시 쓴다. 나머지 내용은 그대로 둔다.
+- 반품·교환을 할 수 있다고 안내한다면 return_fees의 배송비를 금액과 함께 알린다. 하자나 오배송이면 검품에서 확인되면 모두몰이 부담하지만 접수할 때는 발생할 수 있다고 쓴다.
 - 자료에 없는 숫자는 빼고 자료의 표기를 그대로 쓴다.
 - 변경, 취소, 접수, 교환, 환불, 주문을 해 주겠다거나 진행하겠냐고 묻는 말은 뺀다. 필요하면 상담원에게 연결해 드리겠다고 쓴다."""
 
@@ -62,6 +65,10 @@ LOOKUP_GUIDE = """너는 온라인 쇼핑몰 '모두몰'의 상담원이다. 아
 - 보증서나 품질을 물으면 소재도 함께 알린다.
 - 주문을 조회했으면 물은 것과 함께 예정일(출고, 도착, 완료)도 알린다.
 - 가능 여부가 고객만 아는 조건(미개봉, 사용 여부 등)에 달렸으면 가능하다고 단정하지 말고, 조건을 알리고 그 상태를 묻는다.
+- 주문 수량이나 상품을 바꾸려는 고객에게는 바뀐 금액과 배송비를 get_shipping_policy로 조회해 알린다.
+- 고객이 이미 말한 것(세탁하지 않음, 미개봉, 바꿀 옵션 등)은 다시 묻지 않는다.
+- 상담원에게 넘길 때는 무엇을 넘기는지와 아직 처리 전이라는 점을 알린다.
+- 매뉴얼에 없는 조건이나 예외를 덧붙이지 않는다.
 - 수령 후 교환·반품을 안내할 때는 신청 기간(며칠)과 비용을 숫자로 알린다.
 - open_return이 있으면 이미 접수된 반품·교환이 있다고 알리고, 새로 접수하라고 하지 않는다. 진행 단계나 비용을 물었으면 get_return_status도 조회한다.
 - is_external_channel이 true면 모두몰에서 확인할 수 없다고 알리고 주문한 사이트의 고객센터를 안내한다.
@@ -74,7 +81,8 @@ LOOKUP_GUIDE = """너는 온라인 쇼핑몰 '모두몰'의 상담원이다. 아
 - 고객이 그런 처리를 해 달라고 했고 매뉴얼에서 가능하면, 확인한 내용을 알리고 상담원에게 연결해 드리겠다고 답한다(needs_action). 가능한지만 물었으면 답하고, 원하면 상담원에게 연결해 드린다고 덧붙인다.
 - 처리할 수 없는 요청이면 이유와 대안만 알리고 연결하지 않는다.
 - 주문은 고객이 사이트나 앱에서 직접 한다고 안내한다.
-- 색상이나 사이즈별 재고는 볼 수 없다. 확인해 주겠다고 하지 않는다.
+- 재입고 정보의 expected_note에 특정 색상이나 사이즈가 적혀 있으면 그 옵션은 지금 살 수 없다. 살 수 있다고 하지 말고 입고 예정을 알린다.
+- 그 밖의 색상이나 사이즈별 재고는 볼 수 없다. 확인해 주겠다고 하지 않는다.
 - 매뉴얼에 안 된다고 적혀 있지 않은 것을 안 된다고 단정하지 않는다. 상담원 확인이 필요하다고 알린다.
 - 매뉴얼과 조회 결과에 없는 내용은 만들지 않는다. 금액은 100,000원처럼 숫자로 쓴다.
 - 존댓말로 1~4문장만 쓴다. 도구 이름이나 true 같은 내부 표현은 쓰지 않는다.
@@ -146,7 +154,11 @@ def make_lookup_answer(client, manual: str, model: str = ANSWER_MODEL):
         asks_id = not found and ASKS_ID.search(draft.message) is not None  # 모델의 표시가 빠져도 되물은 것으로 본다
         out = {"message": draft.message, "needs_lookup": draft.needs_info or asks_id, "lookups": lookups, "found": bool(found)}
         known = numbers(f"{book}\n{admin.today}\n{talk}\n{json.dumps([x['result'] for x in lookups], ensure_ascii=False)}")
-        if (numbers(draft.message) - known) or promises(draft.message):
+        # 반품할 수 있는 건을 조회해 놓고 배송비를 말하지 않으면 접수 단계에서 항의가 생긴다(매뉴얼 6.4)
+        fees = any(x["name"] == "get_return_policy" and x["result"].get("return_fees") and not x["result"].get("return_open")
+                   and x["result"].get("return_allowed") is not False for x in lookups)
+        fee_missing = fees and "배송비" not in draft.message and "비용" not in draft.message
+        if (numbers(draft.message) - known) or promises(draft.message) or fee_missing:
             again = client.responses.parse(
                 model=model, input=[*messages, {"role": "assistant", "content": draft.message}, {"role": "system", "content": REWRITE}],
                 tools=TOOLS, tool_choice="none", text_format=LookupDraft,
@@ -166,6 +178,9 @@ def make_lookup_answer(client, manual: str, model: str = ANSWER_MODEL):
         if any(r.get("over_sla") for r in found):
             return {**out, "action": "ESCALATE", "needs_lookup": False}
         if draft.needs_action:
+            # 주문번호 등을 더 물었으면 답을 받은 뒤 넘긴다
+            if out["needs_lookup"] or (ASKS_ID.search(draft.message) and not any("order_id" in r for r in found)):
+                return {**out, "needs_lookup": True}
             return {**out, "action": "ESCALATE", "needs_lookup": False, "needs_action": True}
         return out
 

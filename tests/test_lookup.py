@@ -187,3 +187,51 @@ def test_promise_is_rewritten_once_then_blocked():
 def test_action_request_goes_to_agent_with_the_facts():
     out, _ = run({"a": 1}, "call", ("변경할 수 있어 상담원에게 연결해 드리겠습니다.", False, "처리"))
     assert out["action"] == "ESCALATE" and out["needs_action"] and "변경할 수" in out["message"]
+
+
+def test_missing_return_fee_is_added_by_rewrite():
+    def client_for(result):
+        steps = ["call", ("반품할 수 있습니다.", False), ("반품할 수 있고 배송비 5,000원이 듭니다.", False)]
+        sent = []
+        def parse(**kw):
+            sent.append(kw)
+            step = steps[min(len(sent), len(steps)) - 1]
+            if step == "call":
+                return NS(output=[NS(type="function_call", name="get_return_policy", arguments="{}", call_id="1")], output_parsed=None)
+            return NS(output=[], output_parsed=NS(message=step[0], needs_info=step[1], needs_action=False))
+        return make_lookup_answer(NS(responses=NS(parse=parse)), MANUAL)({"question": "반품돼요?", "admin": FakeAdmin(result)})
+    fees = {"return_fees": {"change_of_mind_whole": 5000}}
+    assert "5,000원" in client_for({**fees, "return_allowed": True})["message"]
+    assert "5,000원" not in client_for({**fees, "return_allowed": False})["message"]
+    assert "5,000원" not in client_for({**fees, "return_allowed": True, "return_open": True})["message"]
+
+
+@pytest.mark.parametrize("question,confidence,route", [
+    ("O-1007 얼마 돌아와요?", 0.3, "RETURN_REFUND"),
+    ("O-1007 얼마 돌아와요?", 0.9, "OTHER"),
+    ("얼마 돌아와요?", 0.3, "OTHER"),
+])
+def test_unsure_other_with_an_order_is_looked_up(question, confidence, route):
+    classify = lambda s: {"route": "OTHER", "confidence": confidence, "reason": "", "best_inside": "RETURN_REFUND"}
+    agent = build_agent(classify, lambda s: {"message": "답", "needs_lookup": False})
+    assert agent.invoke({"question": question, "admin": NS(mentions=lambda text: False)})["route"] == route
+
+
+@pytest.mark.parametrize("confidence,best,route", [(0.4, "ORDER_PLACE", "ORDER_PLACE"), (0.4, "SHIPPING", "OTHER"), (0.9, "ORDER_PLACE", "OTHER")])
+def test_short_yes_continues_the_topic(confidence, best, route):
+    def classify(state):
+        if state["question"] == "바꿔 주세요":
+            return {"route": "ORDER_PLACE", "confidence": 0.9, "reason": ""}
+        return {"route": "OTHER", "confidence": confidence, "reason": "", "best_inside": best}
+    talk = Conversation(build_agent(classify, lambda s: {"message": "답", "needs_lookup": False}))
+    talk.say("바꿔 주세요")
+    assert talk.say("네, 그렇게 해 주세요")["route"] == route
+
+
+def test_missing_order_number_is_asked_before_hand_off():
+    out, _ = run({"a": 1}, "call", ("변경하려면 주문번호를 알려 주세요.", True, "처리"))
+    assert out.get("action") != "ESCALATE"
+    out, _ = run({"a": 1}, "call", ("변경하려면 주문번호를 알려 주세요.", False, "처리"))  # 모델의 표시가 빠진 경우
+    assert out.get("action") != "ESCALATE" and out["needs_lookup"]
+    out, _ = run({"order_id": "O-1001"}, "call", ("변경할 수 있어 상담원에게 연결해 드리겠습니다.", False, "처리"))
+    assert out["action"] == "ESCALATE"

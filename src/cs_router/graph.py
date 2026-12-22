@@ -7,6 +7,7 @@
 4. 모델 호출이 실패하면 오류 내용을 숨기고 상담원 이관으로 보낸다.
 5. 새 문의만으로 유형을 정하기 어려우면 이전 대화를 붙여 한 번 더 분류한다.
 6. 조회할 수 있으면, 네 유형 사이에서만 헷갈리는 문의는 이관하지 않고 조회해 답한다. 주문번호나 상품명만 말하면 앞 문의의 유형을 잇는다.
+   확실하지 않은 OTHER는 주문번호나 상품명이 있으면 네 유형 중 가장 가까운 것으로 본다.
 7. 실제 상담원 시스템에는 연결하지 않는다. 안내 문장까지만 만든다.
 
 근거: docs/00-mvp-plan.md 3절 · docs/01-clarify-plan.md 2절 · docs/02-admin-lookup-plan.md
@@ -15,6 +16,7 @@
 2026-12-22  eple  처음 작성 — 문의 처리 그래프
 2026-12-22  eple  모호한 문의를 되묻는 CLARIFY 추가
 2026-12-22  eple  이전 대화로 다시 분류, 어드민 조회 상태, 범위 밖 안내처 추가
+2026-12-22  eple  조회하면 답할 수 있는 문의는 이관하지 않게 고침
 """
 
 from __future__ import annotations
@@ -73,6 +75,7 @@ class RouterState(TypedDict, total=False):
     reason: str
     unclear: float
     other: float  # OTHER일 확률. 주지 않는 라우터도 있다
+    best_inside: str  # OTHER를 뺀 유형 중 확률이 가장 높은 것
     last_route: str  # 앞 문의의 유형
     followed_up: bool
     action: str
@@ -134,6 +137,12 @@ def build_agent(classify: Classifier, answer=None, threshold: float = DEFAULT_TH
                         ORDER_ID.search(state["question"]) or state.get("admin") is not None and state["admin"].mentions(state["question"])):
                     return {"route": state["last_route"], "confidence": threshold, "unclear": 0.0,
                             "reason": "주문번호나 상품명을 말해 앞 문의의 유형을 이음"}
+                if result["confidence"] < threshold and state.get("last_route") and result.get("best_inside") == state["last_route"]:
+                    return {**result, "route": state["last_route"], "confidence": threshold, "unclear": 0.0}  # "네, 그렇게 해 주세요"
+            admin = state.get("admin")
+            if admin is not None and result["route"] == "OTHER" and result["confidence"] < threshold and result.get("best_inside"):
+                if ORDER_ID.search(state["question"]) or admin.mentions(state["question"]):
+                    return {**result, "route": result["best_inside"], "confidence": threshold, "unclear": 0.0}
             return result
         except Exception as error:  # 고객에게는 내부 오류를 보이지 않고 상담원에게 넘긴다
             log.warning("분류 실패: %s", type(error).__name__)

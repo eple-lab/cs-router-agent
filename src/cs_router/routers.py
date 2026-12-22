@@ -189,6 +189,8 @@ def make_decision_classifier(client, examples: Examples = (), detail: bool = Fal
             return {"route": "OTHER", "confidence": 0.0, "reason": "모델이 고르지 않음", **extra}
         top = sorted(answer.probabilities, key=lambda p: p.probability, reverse=True)[:2]
         extra["other"] = next((p.probability for p in answer.probabilities if p.value == "OTHER"), 0.0)
+        inside = [p for p in answer.probabilities if p.value != "OTHER"]
+        extra["best_inside"] = max(inside, key=lambda p: p.probability).value if inside else ""
         reason = ", ".join(f"{p.value} {p.probability:.2f}" for p in top)
         return {"route": answer.choice, "confidence": answer.confidence, "reason": reason, **extra}
 

@@ -23,7 +23,10 @@ from datetime import date, timedelta
 from pathlib import Path
 
 BASE_SHIPPING_FEE = 2500  # 매뉴얼 4.1
-RETURN_FEES = {"whole": 5000, "partial": 2500}  # 매뉴얼 6.1, 단순 변심일 때
+RETURN_FEES = {  # 매뉴얼 6.1, 6.4
+    "change_of_mind_whole": 5000, "change_of_mind_partial": 2500,
+    "defect_or_wrong_item": "검품에서 확인되면 모두몰 부담. 접수할 때는 배송비가 발생할 수 있다고 안내",
+}
 SLA_BUSINESS_DAYS = 7  # 매뉴얼 7.2
 MAX_TEXT = 100  # 도구 인자 글자 수 상한
 MAX_AMOUNT = 100_000_000  # 결제 금액 상한
@@ -33,6 +36,7 @@ NO_CHANGE = {"배송중", "배송완료", "반품진행", "교환진행", "취�
 DONE_STAGES = {"환불완료", "완료"}
 STOCK_SCOPE = "모든 옵션을 합친 재고. 특정 색상·사이즈가 있는지는 알 수 없으니 재입고 정보를 확인"
 DEFECT_RULE = "하자·오배송은 기간과 무관하게 접수"
+OPENED_RULE = ". 개봉한 화장품이 하자일 때의 기준은 매뉴얼에 없으니 상담원 확인 필요"
 
 ORDER_DENIED = "조회할 수 없는 주문번호"
 NOT_FOUND = "상품을 찾지 못함"
@@ -251,7 +255,10 @@ class Admin:
         base = {"product_id": found["product_id"], "name": found["name"], "stock": found["stock"]}
         for entry in self.data["restock"]:
             if entry["product_id"] == found["product_id"]:
-                return {**base, **entry, "registered": True}
+                result = {**base, **entry, "registered": True}
+                if not entry["is_soldout"]:  # 상품 전체는 팔고 있고, 적힌 옵션만 입고를 기다린다
+                    result["option_status"] = "expected_note에 적힌 옵션은 지금 살 수 없고 입고 예정. 다른 옵션은 판매 중"
+                return result
         soldout = bool(found.get("soldout")) or found["stock"] == 0
         return {**base, "is_soldout": soldout, "registered": False, "message": "등록된 재입고 예정 없음"}
 
@@ -300,7 +307,7 @@ class Admin:
             category = self._category(self._product(order["items"][0]["product_id"]))
             result["after_delivery_return"] = {
                 "window_days": category["return_window_days"], "basis": category["return_window_basis"],
-                "change_of_mind_fee": RETURN_FEES,
+                "return_fees": RETURN_FEES,
             }
         # 고객이 말하지 않아도 이미 접수된 건을 알 수 있게 한다. 자세한 단계는 반품 조회로 본다
         result["open_return"] = [
@@ -400,5 +407,6 @@ class Admin:
             "requires_unopened": category["requires_unopened"],
             "return_allowed": not blocked,
             "reason": reason,
-            "defect_exception": None if blocked else DEFECT_RULE,
+            "defect_exception": None if blocked else DEFECT_RULE + (OPENED_RULE if category["requires_unopened"] else ""),
+            "return_fees": None if blocked else RETURN_FEES,
         }
