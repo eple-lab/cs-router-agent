@@ -72,6 +72,8 @@ def test_bad_input(bad):
     ("배송비 얼마예요?", "SHIPPING"),
     ("소재가 뭐예요?", "PRODUCT_INFO"),
     ("하늘은 왜 파란가요?", "OTHER"),
+    ("네이비로 하나만 부탁드려요.", "ORDER_PLACE"),
+    ("반품 접수해주세요.", "RETURN_REFUND"),  # 앞의 규칙이 먼저다
 ])
 def test_rules(question, route):
     assert r.rule_classify({"question": question})["route"] == route
