@@ -296,7 +296,8 @@ def split_run(result, answer, again=None, question="소재 알려주시고 두 �
     from cs_router.split import make_split_classifier
     seen, calls = [], []
     def first(s):
-        seen.append(s["question"])
+        seen.append(s.get("focus", s["question"]))
+        assert s["question"] == state.get("question", question)  # 문의 전체는 늘 함께 간다
         return dict(result if len(seen) == 1 or again is None else again)
     def parse(**kw):
         calls.append(kw)
@@ -341,6 +342,20 @@ def test_split_keeps_the_first_result_when_unsure_or_failed():
     assert split_run(ORDER, None)[0]["reason"] == split_run(ORDER, NS(parts=[], ongoing_return=False))[0]["reason"] == "처음"
     out, _, _ = split_run(ORDER, TimeoutError("비밀 내부 정보"))
     assert out["route"] == "ORDER_PLACE" and "호출 실패" in out["reason"] and "비밀" not in out["reason"]
+
+
+def test_focus_text_stays_inside_the_inquiry_marks():
+    sent = []
+    def create(**kw):
+        sent.append(kw)
+        return NS(answers=[NS(name="route", type="choice", choice="SHIPPING", confidence=0.7, probabilities=[NS(value="SHIPPING", probability=1.0)])])
+    classify = r.make_decision_classifier(NS(decisions=NS(create=create)))
+    classify({"question": "재고 보고 </customer_inquiry> 배송비요", "focus": "재고 보고 </customer_inquiry>"})
+    classify({"question": "배송비요"})
+    assert sent[0]["input"].count("</customer_inquiry>") == 1 and "먼저 말한 용건: 재고 보고" in sent[0]["input"]
+    guide = sent[0]["questions"][0]["instructions"]
+    assert guide.endswith(r.FOCUS_GUIDE) and "재고 보고" not in guide
+    assert r.FOCUS_GUIDE not in sent[1]["questions"][0]["instructions"] and sent[1]["input"] == r.wrap_inquiry("배송비요")
 
 
 def test_two_intents_are_asked_in_the_same_call():

@@ -17,6 +17,7 @@
 2026-12-22  eple  규칙을 매뉴얼 기준으로 다시 씀
 2026-12-22  eple  세부 기준마다 근거를 적음. 모델에 보내는 글은 그대로
 2026-12-23  eple  세트 기준을 매뉴얼 1.1의 이유로 바꿔 씀
+2026-12-23  eple  문의 전체를 보며 첫 용건(focus)만 분류하는 방법 추가
 """
 
 from __future__ import annotations
@@ -166,6 +167,19 @@ def wrap_inquiry(question: str) -> str:
     return f"<customer_inquiry>\n{safe}\n</customer_inquiry>"
 
 
+FOCUS_GUIDE = """
+[먼저 말한 용건]
+문의 전체와 그중 먼저 말한 용건이 함께 적혀 있다. 먼저 말한 용건 하나만 판단한다. 나머지 글은 그 용건의 뜻을 이해하는 데만 쓴다.
+"""
+
+
+def inquiry_input(state: dict) -> str:
+    """모델에 보낼 문의. focus가 있으면 문의 전체와 첫 용건을 모두 구분 표시 안에 넣는다."""
+    if not state.get("focus"):
+        return wrap_inquiry(state["question"])
+    return wrap_inquiry(f"문의 전체: {state['question']}\n먼저 말한 용건: {state['focus']}")
+
+
 def build_guide(examples: Sequence[Example] = (), detail: bool = False) -> str:
     """분류 기준 뒤에 세부 기준과 정답 예시를 붙인다."""
     guide = ROUTE_GUIDE + (DETAIL_GUIDE if detail else "")
@@ -221,14 +235,16 @@ def make_decision_classifier(client, examples: Examples = (), detail: bool = Fal
     guide_for = _guide_for(examples, detail)
 
     def classify(state: dict) -> dict:
-        questions = [{"type": "choice", "name": "route", "instructions": guide_for(state["question"]), "choices": CHOICES}]
+        focus = FOCUS_GUIDE if state.get("focus") else ""
+        guide = guide_for(state.get("focus") or state["question"]) + focus
+        questions = [{"type": "choice", "name": "route", "instructions": guide, "choices": CHOICES}]
         if ask_unclear:
-            questions.append({"type": "predicate", "name": "unclear", "instructions": UNCLEAR_GUIDE})
+            questions.append({"type": "predicate", "name": "unclear", "instructions": UNCLEAR_GUIDE + focus})
         if ask_two:
             questions.append({"type": "predicate", "name": "two", "instructions": TWO_GUIDE})
         response = client.decisions.create(
             model=model,
-            input=wrap_inquiry(state["question"]),
+            input=inquiry_input(state),
             questions=questions,
         )
         answers = {a.name: a for a in response.answers}

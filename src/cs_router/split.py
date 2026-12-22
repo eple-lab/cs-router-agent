@@ -3,13 +3,14 @@
 하는 일
 1. 첫째 라우터가 용건이 두 개라고 볼 때만 LLM을 부른다. 나머지는 그대로 통과시킨다.
 2. LLM은 첫 용건을 문의에서 그대로 떼어 내고, 진행 중인 반품·교환 건이 있는지 답한다.
-3. 진행 중인 건이 있으면 RETURN_REFUND, 없으면 첫 용건만 다시 분류한다.
+3. 진행 중인 건이 있으면 RETURN_REFUND, 없으면 문의 전체를 보여 주며 첫 용건만 다시 분류한다.
 4. 떼어 낸 글이 문의에 없거나, 뜻을 알 수 없거나, 범위 밖인지 확실하지 않으면 처음 결과를 쓴다. 호출이 실패하면 reason에 "호출 실패"를 남긴다.
 
 근거: docs/10-intent-split-plan.md
 
 이력
 2026-12-22  eple  처음 작성 — 용건 나누기
+2026-12-23  eple  첫 용건만 떼어 보내지 않고 문의 전체와 함께 보냄
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from cs_router.routers import LLM_MODEL, Classifier, wrap_inquiry
 log = logging.getLogger(__name__)
 
 TWO_THRESHOLD = 0.3  # 이미 본 148건에서 용건이 하나인 문의는 모두 0.01 이하였다
-SURE_OTHER = 0.9  # 끊은 조각은 맥락이 없어 OTHER로 보이기 쉽다. 이보다 확실할 때만 범위 밖으로 본다
+SURE_OTHER = 0.9  # 첫 용건은 짧아서 OTHER로 보이기 쉽다. 이보다 확실할 때만 범위 밖으로 본다
 
 SPLIT_GUIDE = """온라인 쇼핑몰 고객 문의 한 건을 읽고 용건마다 끊는다. 이 문의에는 용건이 두 개 이상 있다.
 
@@ -75,7 +76,7 @@ def make_split_classifier(first: Classifier, client, model: str = LLM_MODEL,
             part = _plain(opening)
             if not part or part == _plain(state["question"]) or part not in _plain(state["question"]):
                 return result
-            again = first({**state, "question": opening})
+            again = first({**state, "focus": opening})
         except Exception as error:
             log.warning("용건 나누기 실패: %s", type(error).__name__)
             return {**result, "reason": f"{result['reason']} (용건 나누기 호출 실패)"}

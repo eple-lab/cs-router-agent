@@ -11,6 +11,7 @@
 이력
 2026-12-22  eple  처음 작성 — 오타 문의를 되묻지 않게 다시 확인
 2026-12-22  eple  호출 실패를 reason에 남김
+2026-12-23  eple  첫 용건(focus)만 다시 확인할 수 있게 함
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from pydantic import Field
 
 from cs_router.graph import CLARIFY_THRESHOLD
 from cs_router.routers import (
-    DETAIL_GUIDE, LLM_MODEL, ROUTE_GUIDE, UNCLEAR_GUIDE, Classifier, RouteDecision, wrap_inquiry,
+    DETAIL_GUIDE, LLM_MODEL, FOCUS_GUIDE, ROUTE_GUIDE, UNCLEAR_GUIDE, Classifier, RouteDecision, inquiry_input,
 )
 
 log = logging.getLogger(__name__)
@@ -52,8 +53,8 @@ def make_recheck_classifier(first: Classifier, client, model: str = LLM_MODEL,
         try:
             seen = client.responses.parse(
                 model=model,
-                input=[{"role": "system", "content": RECHECK_GUIDE},
-                       {"role": "user", "content": wrap_inquiry(state["question"])}],
+                input=[{"role": "system", "content": RECHECK_GUIDE + (FOCUS_GUIDE if state.get("focus") else "")},
+                       {"role": "user", "content": inquiry_input(state)}],
                 text_format=Recheck,
             ).output_parsed
         except Exception as error:
