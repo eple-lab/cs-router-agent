@@ -1,0 +1,286 @@
+{
+ "singles": [
+  {
+   "id": "S01",
+   "kind": "clear",
+   "question": "하나 주문 너으려는대여"
+  },
+  {
+   "id": "S02",
+   "kind": "vague",
+   "question": "결제"
+  },
+  {
+   "id": "S03",
+   "kind": "clear",
+   "question": "송장 아직 안나왓나여"
+  },
+  {
+   "id": "S04",
+   "kind": "vague",
+   "question": "그게 안 되던데요"
+  },
+  {
+   "id": "S05",
+   "kind": "out_of_scope",
+   "question": "팝업스토어는 어느 동네에서 열리나요?"
+  },
+  {
+   "id": "S06",
+   "kind": "clear",
+   "question": "무배 얼마부텀??"
+  },
+  {
+   "id": "S07",
+   "kind": "vague",
+   "question": "전에 얘기하던 건 어떻게 됐을까요"
+  },
+  {
+   "id": "S08",
+   "kind": "out_of_scope",
+   "question": "내일 서울에 비 오나요?"
+  },
+  {
+   "id": "S09",
+   "kind": "clear",
+   "question": "수량 하나 늘리고시퍼요"
+  },
+  {
+   "id": "S10",
+   "kind": "vague",
+   "question": "안녕하세요, 뭐 하나만 여쭤봐도 괜찮을까요?"
+  },
+  {
+   "id": "S11",
+   "kind": "vague",
+   "question": "이상해요"
+  },
+  {
+   "id": "S12",
+   "kind": "out_of_scope",
+   "question": "중고거래로 산 옷인데 판 사람이 잠수를 탔어요. 대신 환불받아 주실 수 있나요?"
+  },
+  {
+   "id": "S13",
+   "kind": "out_of_scope",
+   "question": "저희 동호회 행사에 협찬을 부탁드리고 싶은데 검토가 가능할까요?"
+  },
+  {
+   "id": "S14",
+   "kind": "vague",
+   "question": "문으ㅣ 드릴게 잇는데여"
+  },
+  {
+   "id": "S15",
+   "kind": "vague",
+   "question": "음..."
+  },
+  {
+   "id": "S16",
+   "kind": "vague",
+   "question": "또 이러네"
+  },
+  {
+   "id": "S17",
+   "kind": "vague",
+   "question": "어제 그 상담원분이 다시 연락하라고 하셔서 연락드려요."
+  },
+  {
+   "id": "S18",
+   "kind": "vague",
+   "question": "교환"
+  },
+  {
+   "id": "S19",
+   "kind": "out_of_scope",
+   "question": "영어로 쓴 편지 한 통만 번역해 주실래요?"
+  },
+  {
+   "id": "S20",
+   "kind": "out_of_scope",
+   "question": "저녁 메뉴 추천 좀"
+  },
+  {
+   "id": "S21",
+   "kind": "vague",
+   "question": "도와주세요"
+  },
+  {
+   "id": "S22",
+   "kind": "clear",
+   "question": "이거 재질 머에여"
+  },
+  {
+   "id": "S23",
+   "kind": "out_of_scope",
+   "question": "냉장고가 고장 났는데 만든 회사 서비스 기사 좀 불러주실 수 있어요?"
+  },
+  {
+   "id": "S24",
+   "kind": "vague",
+   "question": "저기 혹시 보고 계세요?"
+  },
+  {
+   "id": "S25",
+   "kind": "vague",
+   "question": "아니 이게 맞는 건가요?"
+  },
+  {
+   "id": "S26",
+   "kind": "vague",
+   "question": "주문번호"
+  },
+  {
+   "id": "S27",
+   "kind": "vague",
+   "question": "색상"
+  },
+  {
+   "id": "S28",
+   "kind": "vague",
+   "question": "며칠 전부터 계속 신경 쓰이는 게 하나 있는데 이걸 어디에 물어봐야 할지 모르겠네요."
+  },
+  {
+   "id": "S29",
+   "kind": "vague",
+   "question": "헐"
+  },
+  {
+   "id": "S30",
+   "kind": "clear",
+   "question": "교한접수 어케해여"
+  },
+  {
+   "id": "S31",
+   "kind": "vague",
+   "question": "바쁘신 와중에 죄송합니다만 확인 한 번만 부탁드려도 되겠습니까?"
+  },
+  {
+   "id": "S32",
+   "kind": "clear",
+   "question": "환뷸 들어왓나용"
+  },
+  {
+   "id": "S33",
+   "kind": "vague",
+   "question": "그거요 그거"
+  },
+  {
+   "id": "S34",
+   "kind": "out_of_scope",
+   "question": "알바 뽑나요?"
+  },
+  {
+   "id": "S35",
+   "kind": "clear",
+   "question": "치수표 볼수잇나욤"
+  },
+  {
+   "id": "S36",
+   "kind": "clear",
+   "question": "반풍 할래여"
+  },
+  {
+   "id": "S37",
+   "kind": "out_of_scope",
+   "question": "여권 재발급은 어디서 해요?"
+  },
+  {
+   "id": "S38",
+   "kind": "clear",
+   "question": "택배 지금 어디쯤이애요??"
+  },
+  {
+   "id": "S39",
+   "kind": "out_of_scope",
+   "question": "다른 오픈마켓에서 시킨 택배가 어디 있는지 봐주세요"
+  },
+  {
+   "id": "S40",
+   "kind": "vague",
+   "question": "제가 지난번에 남긴 글 보셨으면 그대로 처리 부탁드리겠습니다."
+  }
+ ],
+ "dialogs": [
+  {
+   "id": "D01",
+   "turns": [
+    "저 하고 싶은 게 있는데요",
+    "두 벌 사려고요"
+   ],
+   "expected": "ORDER_PLACE"
+  },
+  {
+   "id": "D02",
+   "turns": [
+    "언제쯤 될까요?",
+    "시킨 물건 도착하는 거요"
+   ],
+   "expected": "SHIPPING"
+  },
+  {
+   "id": "D03",
+   "turns": [
+    "계신가요? 말씀 좀 나누고 싶은데",
+    "아 그거 있잖아요 그거"
+   ],
+   "expected": "ESCALATE"
+  },
+  {
+   "id": "D04",
+   "turns": [
+    "좀 이상해서요",
+    "그냥 뭔가 제가 생각한 거랑 달라요"
+   ],
+   "expected": "ESCALATE"
+  },
+  {
+   "id": "D05",
+   "turns": [
+    "하나만 물어볼게요",
+    "평소 입는 치수로 고르면 작게 나온 편인가 해서요"
+   ],
+   "expected": "PRODUCT_INFO"
+  },
+  {
+   "id": "D06",
+   "turns": [
+    "이거 괜찮은 거예요?",
+    "맨살에 닿아도 안 까슬거리는 원단인지요"
+   ],
+   "expected": "PRODUCT_INFO"
+  },
+  {
+   "id": "D07",
+   "turns": [
+    "그거 아직인가요?",
+    "돌려받기로 한 돈이요"
+   ],
+   "expected": "RETURN_REFUND"
+  },
+  {
+   "id": "D08",
+   "turns": [
+    "이것 좀 어떻게 해주세요",
+    "도로 보내고 돈으로 받고 싶어요"
+   ],
+   "expected": "RETURN_REFUND"
+  },
+  {
+   "id": "D09",
+   "turns": [
+    "저번에 말한 그거 바꿀 수 있어요?",
+    "아직 발송 전인 주문의 색상 옵션이요"
+   ],
+   "expected": "ORDER_PLACE"
+  },
+  {
+   "id": "D10",
+   "turns": [
+    "혹시 돈이 더 붙나요?",
+    "받는 곳이 섬이라서요"
+   ],
+   "expected": "SHIPPING"
+  }
+ ]
+}
