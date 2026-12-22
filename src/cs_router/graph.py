@@ -5,20 +5,23 @@
 2. 확신도가 기준보다 낮으면 ESCALATE, 유형이 OTHER면 OUT_OF_SCOPE, 나머지는 HANDLE로 정한다.
 3. HANDLE일 때만 답변을 쓴다.
 4. 모델 호출이 실패하면 오류 내용을 숨기고 상담원 이관으로 보낸다.
-5. 실제 상담원 시스템에는 연결하지 않는다. 안내 문장까지만 만든다.
+5. 새 문의만으로 유형을 정하기 어려우면 이전 대화를 붙여 한 번 더 분류한다.
+6. 조회할 수 있으면, 네 유형 사이에서만 헷갈리는 문의는 이관하지 않고 조회해 답한다. 주문번호나 상품명만 말하면 앞 문의의 유형을 잇는다.
+7. 실제 상담원 시스템에는 연결하지 않는다. 안내 문장까지만 만든다.
 
-근거: docs/00-mvp-plan.md 3절 · docs/01-clarify-plan.md 2절
+근거: docs/00-mvp-plan.md 3절 · docs/01-clarify-plan.md 2절 · docs/02-admin-lookup-plan.md
 
 이력
 2026-12-22  eple  처음 작성 — 문의 처리 그래프
 2026-12-22  eple  모호한 문의를 되묻는 CLARIFY 추가
+2026-12-22  eple  이전 대화로 다시 분류, 어드민 조회 상태, 범위 밖 안내처 추가
 """
 
 from __future__ import annotations
 
 import logging
 import re
-from typing import TypedDict
+from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
@@ -28,8 +31,16 @@ log = logging.getLogger(__name__)
 
 DEFAULT_THRESHOLD = 0.5
 CLARIFY_THRESHOLD = 0.6  # 조정용과 어려운 문의에서 정했다
+MAX_OTHER = 0.2  # 응대 범위 안이라고 볼 OTHER 확률의 상한
+ORDER_ID = re.compile(r"(?<![A-Za-z0-9])[Oo]-?\d{4}(?!\d)")
 ESCALATE_MESSAGE = "정확한 확인을 위해 상담원에게 연결해 드리겠습니다."
 OUT_OF_SCOPE_MESSAGE = "모두몰 고객센터에서 확인하기 어려운 문의입니다. 상품, 주문, 배송, 교환·반품 문의라면 조금 더 자세히 적어 주세요."
+
+# 매뉴얼 7.1의 안내처. 위에서부터 처음 걸린 것을 쓴다.
+OUT_OF_SCOPE_MESSAGES = [
+    (r"수리|고장|a/?s(?![a-z])|에이에스", "제품 수리나 A/S는 모두몰에서 확인하기 어렵습니다. 해당 제조사 고객센터로 문의해 주세요."),
+    (r"다른 (사이트|쇼핑몰|몰)|오픈마켓|제휴몰|타\s?(사이트|쇼핑몰|몰)", "다른 사이트에서 주문하신 건은 모두몰에서 확인하기 어렵습니다. 주문하신 사이트의 고객센터로 문의해 주세요."),
+]
 
 LOOKUP_ESCALATE_MESSAGE = "알려 주신 내용은 상담원이 직접 확인해야 합니다. 상담원에게 연결해 드리겠습니다."
 
@@ -48,16 +59,28 @@ def clarify_message(question: str) -> str:
     return next((text for pattern, text in CLARIFY_MESSAGES if re.search(pattern, question)), CLARIFY_DEFAULT)
 
 
+def out_of_scope_message(question: str) -> str:
+    """범위 밖 문의에 맞는 안내처를 고른다."""
+    return next((text for pattern, text in OUT_OF_SCOPE_MESSAGES if re.search(pattern, question.lower())), OUT_OF_SCOPE_MESSAGE)
+
+
 class RouterState(TypedDict, total=False):
     question: str
+    history: str  # 이전 대화. 없으면 빈 글
+    admin: Any  # 이 대화에서 쓸 어드민 조회. 없으면 조회하지 않는다
     route: str
     confidence: float
     reason: str
     unclear: float
+    other: float  # OTHER일 확률. 주지 않는 라우터도 있다
+    last_route: str  # 앞 문의의 유형
     followed_up: bool
     action: str
     message: str | None
     needs_lookup: bool
+    lookups: list
+    found: bool
+    ungrounded: list
 
 
 def check_question(question: object) -> str:
@@ -81,10 +104,12 @@ def make_gate(threshold: float = DEFAULT_THRESHOLD, clarify_threshold: float = C
             if state.get("followed_up"):
                 return {"action": "ESCALATE", "message": ESCALATE_MESSAGE}
             return {"action": "CLARIFY", "message": clarify_message(state["question"])}
-        if state["confidence"] < threshold:
+        # 조회 답변은 매뉴얼 전체를 읽으므로 네 유형 중 무엇인지 몰라도 답할 수 있다
+        in_scope = state.get("admin") is not None and state["route"] != "OTHER" and state.get("other", 1.0) <= MAX_OTHER
+        if state["confidence"] < threshold and not in_scope:
             return {"action": "ESCALATE", "message": ESCALATE_MESSAGE}
         if state["route"] == "OTHER":
-            return {"action": "OUT_OF_SCOPE", "message": OUT_OF_SCOPE_MESSAGE}
+            return {"action": "OUT_OF_SCOPE", "message": out_of_scope_message(state["question"])}
         return {"action": "HANDLE", "message": None}
 
     return gate
@@ -96,7 +121,18 @@ def build_agent(classify: Classifier, answer=None, threshold: float = DEFAULT_TH
 
     def safe_classify(state: RouterState) -> dict:
         try:
-            return classify(state)
+            result = classify(state)
+            if state.get("history") and (result["route"] == "OTHER" or result["confidence"] < threshold):
+                joined = f"이전 대화:\n{state['history']}\n고객의 새 말: {state['question']}"
+                result = classify({**state, "question": joined})
+                unsure = result["route"] == "OTHER" or result["confidence"] < threshold
+                if unsure and result["route"] != "OTHER" and result["route"] == state.get("last_route"):
+                    return {**result, "confidence": max(result["confidence"], threshold)}  # 같은 주제가 이어진다
+                if unsure and state.get("last_route") and (
+                        ORDER_ID.search(state["question"]) or state.get("admin") is not None and state["admin"].mentions(state["question"])):
+                    return {"route": state["last_route"], "confidence": threshold, "unclear": 0.0,
+                            "reason": "주문번호나 상품명을 말해 앞 문의의 유형을 이음"}
+            return result
         except Exception as error:  # 고객에게는 내부 오류를 보이지 않고 상담원에게 넘긴다
             log.warning("분류 실패: %s", type(error).__name__)
             return {"route": "OTHER", "confidence": 0.0, "reason": "분류 호출 실패"}
@@ -104,7 +140,7 @@ def build_agent(classify: Classifier, answer=None, threshold: float = DEFAULT_TH
     def safe_answer(state: RouterState) -> dict:
         try:
             result = answer(state)
-            if result.get("needs_lookup") and state.get("followed_up"):  # 두 번 되묻지 않는다
+            if result.get("needs_lookup") and state.get("followed_up") and not result.get("found"):  # 찾지 못한 채 두 번 되묻지 않는다
                 return {**result, "action": "ESCALATE", "message": LOOKUP_ESCALATE_MESSAGE}
             return result
         except Exception as error:
