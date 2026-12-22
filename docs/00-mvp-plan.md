@@ -18,6 +18,7 @@
 | 하지 않을 것 | 실제 고객 데이터 사용, 실제 주문·환불 처리 |
 
 ## 3. 구조
+MVP 때의 구조다. 지금 구조는 [아키텍처](03-architecture.md)에 있다.
 
 ```mermaid
 flowchart TB

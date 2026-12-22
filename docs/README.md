@@ -1,10 +1,28 @@
 # 모두몰 고객 응대 라우터 에이전트 문서
 
+## 무엇을 먼저 읽나
+- **처음 보는 사람:** [아키텍처](03-architecture.md) → [평가 정리](06-evaluation.md) → [결정 기록](decisions/README.md)
+- **직접 돌려 볼 사람:** [프로그램 목록](05-programs.md) → [토큰 사용량](08-token-usage.md)
+- **이어서 만들 사람:** [열린 질문](09-open-questions.md) → [어드민 조회 계획](02-admin-lookup-plan.md)
+
+## 목차
+
 | 문서 | 내용 |
 | --- | --- |
-| [00-mvp-plan.md](00-mvp-plan.md) | MVP 범위, 구조, 평가 방법, 작업 순서, 완료 기준 |
-| [01-clarify-plan.md](01-clarify-plan.md) | 되묻기: 규칙, 흐름, 완료 기준 |
-| [02-admin-lookup-plan.md](02-admin-lookup-plan.md) | 어드민 조회: 흐름, 안전장치와 한계, 평가 |
-| [decisions/](decisions/README.md) | 결정 기록: 배경, 선택지, 근거 |
+| [00 MVP 계획](00-mvp-plan.md) | 처음 정한 범위, 평가 방법, 완료 기준 |
+| [01 되묻기 계획](01-clarify-plan.md) | 되묻는 규칙과 평가 결과 |
+| [02 어드민 조회 계획](02-admin-lookup-plan.md) | 조회 답변의 안전장치와 평가 과정 |
+| [03 아키텍처](03-architecture.md) | 지금 구조, 처리 순서, 설계 원칙 |
+| [04 기능 목록](04-features.md) | 기능마다 코드, 테스트, 상태. 용어 |
+| [05 프로그램 목록](05-programs.md) | 명령, 스크립트, 라우터, 비용 여부 |
+| [06 평가 정리](06-evaluation.md) | 모든 점수와 읽을 때 주의할 점 |
+| [07 보안](07-security.md) | 위험, 막는 방법, 한계 |
+| [08 토큰 사용량](08-token-usage.md) | 어디에 많이 쓰고 어떻게 줄이나 |
+| [09 열린 질문](09-open-questions.md) | 정할 것과 이어서 할 일 |
+| [작업 일지](worklog.md) | 요청, 한 일, 배운 것 |
+| [결정 기록](decisions/README.md) | 배경, 선택지, 근거 |
 
-읽는 순서: MVP 계획 → 결정 기록. 아직 확인하지 않은 내용은 "확인 못 한 것"으로 적는다.
+## 쓰는 방법
+- 계획(00~02)은 정한 때의 기록이라 지금 코드와 다를 수 있다. 지금 상태는 03부터 본다.
+- 기준에 못 미친 결과와 확인하지 못한 것도 적는다.
+- eple의 말은 맞춤법과 띄어쓰기만 다듬어 옮긴다.
