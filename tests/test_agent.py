@@ -268,3 +268,81 @@ def test_recheck_failure_is_not_counted_as_a_result():
 def test_after_service_is_not_found_inside_english_words(question, after_service):
     from cs_router.graph import out_of_scope_message
     assert ("A/S" in out_of_scope_message(question)) == after_service
+
+
+def split_run(result, answer, again=None, question="소재 알려주시고 두 개 주문할게요", **state):
+    from cs_router.split import make_split_classifier
+    seen, calls = [], []
+    def first(s):
+        seen.append(s["question"])
+        return dict(result if len(seen) == 1 or again is None else again)
+    def parse(**kw):
+        calls.append(kw)
+        if isinstance(answer, Exception):
+            raise answer
+        return NS(output_parsed=answer)
+    out = make_split_classifier(first, NS(responses=NS(parse=parse)))({"question": question, **state})
+    return out, seen, calls
+
+
+ORDER = {"route": "ORDER_PLACE", "confidence": 0.9, "reason": "처음", "two": 0.9}
+INFO = {"route": "PRODUCT_INFO", "confidence": 0.8, "reason": "다시", "two": 0.1}
+
+
+def test_split_uses_only_the_first_intent():
+    out, seen, calls = split_run(ORDER, NS(parts=["소재 알려주시고", "두 개 주문할게요"], ongoing_return=False), INFO)
+    assert out["route"] == "PRODUCT_INFO" and seen[1] == "소재 알려주시고" and "첫 용건" in out["reason"]
+    assert "<customer_inquiry>" in calls[0]["input"][1]["content"]
+
+
+def test_split_puts_ongoing_return_first():
+    out, seen, _ = split_run(ORDER, NS(parts=["소재 알려주시고", "두 개 주문할게요"], ongoing_return=True))
+    assert out["route"] == "RETURN_REFUND" and len(seen) == 1
+
+
+@pytest.mark.parametrize("two,state", [
+    (0.29, {}), (0.9, {"followed_up": True}), (0.9, {"question": "이전 대화:\n고객: 네\n고객의 새 말: 소재요"})])
+def test_split_is_skipped(two, state):
+    out, seen, calls = split_run({**ORDER, "two": two}, NS(parts=["소재", "두 개 주문할게요"], ongoing_return=False), INFO, **state)
+    assert out["route"] == "ORDER_PLACE" and len(seen) == 1 and not calls
+
+
+@pytest.mark.parametrize("first", ["", "없는 말", "소재 알려주시고 두 개 주문할게요"])
+def test_split_ignores_text_not_taken_from_the_question(first):
+    out, seen, _ = split_run(ORDER, NS(parts=[first, "두 개 주문할게요"], ongoing_return=False), INFO)
+    assert out["route"] == "ORDER_PLACE" and len(seen) == 1
+
+
+def test_split_keeps_the_first_result_when_unsure_or_failed():
+    unclear = {**INFO, "route": "OTHER", "unclear": 0.9}
+    assert split_run(ORDER, NS(parts=["소재 알려주시고", "두 개 주문할게요"], ongoing_return=False), unclear)[0]["route"] == "ORDER_PLACE"
+    assert split_run(ORDER, None)[0]["reason"] == split_run(ORDER, NS(parts=[], ongoing_return=False))[0]["reason"] == "처음"
+    out, _, _ = split_run(ORDER, TimeoutError("비밀 내부 정보"))
+    assert out["route"] == "ORDER_PLACE" and "호출 실패" in out["reason"] and "비밀" not in out["reason"]
+
+
+def test_two_intents_are_asked_in_the_same_call():
+    sent = []
+    def create(**kw):
+        sent.append(kw["questions"])
+        return NS(answers=[
+            NS(name="route", type="choice", choice="SHIPPING", confidence=0.7, probabilities=[NS(value="SHIPPING", probability=1.0)]),
+            NS(name="unclear", type="predicate", probability=0.1), NS(name="two", type="predicate", probability=0.8)])
+    out = r.make_decision_classifier(NS(decisions=NS(create=create)), ask_unclear=True, ask_two=True)({"question": "배송비랑 소재요"})
+    assert out["two"] == 0.8 and [q["name"] for q in sent[0]] == ["route", "unclear", "two"]
+
+
+def test_intent_goals():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("evaluate_intent", "scripts/evaluate_intent.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert all(module.judge(14, 17, 18, 18).values()) and all(module.judge(19, 19, 18, 19).values())
+    assert not all(module.judge(17, 17, 18, 18).values())
+    assert not all(module.judge(14, 16, 18, 18).values()) and not all(module.judge(14, 18, 18, 17).values())
+
+
+@pytest.mark.parametrize("other,route", [(0.7, "ORDER_PLACE"), (0.95, "OTHER")])
+def test_split_accepts_out_of_scope_only_when_sure(other, route):
+    part = NS(parts=["소재 알려주시고", "두 개 주문할게요"], ongoing_return=False)
+    assert split_run(ORDER, part, {**INFO, "route": "OTHER", "other": other, "unclear": 0.0})[0]["route"] == route
