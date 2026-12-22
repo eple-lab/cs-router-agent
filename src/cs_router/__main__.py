@@ -2,7 +2,7 @@
 
 하는 일
 1. uv run python -m cs_router "배송비 얼마예요?"로 실행한다.
-2. 기본 라우터는 Decisions API + 비슷한 예시 + 세부 기준이다. 애매하면 확신도가 내려가 이관된다.
+2. 기본 라우터는 Decisions API + 비슷한 예시 + 세부 기준 + 용건 나누기다. 애매하면 확신도가 내려가 이관된다.
 3. 유형, 처리, 확신도, 답변을 출력한다. --chat이면 되물은 뒤 답을 이어받는다.
 4. 어드민 데이터가 있으면 조회해 답한다. --orders로 이 고객의 주문번호를 준다. 없으면 주문은 조회하지 못한다.
 5. --no-answer면 답변 모델을 부르지 않고 유형과 처리까지만 본다. 처리 기준은 답변할 때와 같다.
@@ -14,6 +14,7 @@
 2026-12-22  eple  되묻기와 대화 모드(--chat) 추가
 2026-12-22  eple  어드민 조회(--orders) 추가
 2026-12-22  eple  --no-answer도 어드민 데이터를 보고 처리를 정하게 고침
+2026-12-22  eple  용건 나누기를 기본으로 켬
 """
 
 import argparse
@@ -74,7 +75,7 @@ def main() -> None:
             examples = pick_examples("similar", load_labeled(), load_hard())
         except ValueError as error:
             raise SystemExit(f"{error} 먼저 uv run python scripts/download_data.py 를 실행해 주세요.")
-    agent = build_agent(make_classifier(args.router, examples, detail=True, clarify=args.router == "decision"), answer, args.threshold)
+    agent = build_agent(make_classifier(args.router, examples, detail=True, clarify=args.router == "decision", intent=args.router == "decision"), answer, args.threshold)
     talk = Conversation(agent, admin)
     if args.chat:
         text = args.question

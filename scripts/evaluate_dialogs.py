@@ -15,6 +15,7 @@
 2026-12-22  eple  처음 작성 — 대화 채점
 2026-12-22  eple  새 평가 대화(--set new)와 여러 표현 허용 추가
 2026-12-22  eple  답변 없이 유형과 처리만 보는 --no-answer 추가
+2026-12-22  eple  에이전트와 같게 용건 나누기를 켬
 """
 
 import argparse
@@ -155,7 +156,7 @@ def main() -> None:
 
     data = load_admin()
     examples = pick_examples("similar", load_labeled(), load_hard())
-    classify = make_classifier("decision", examples, detail=True, clarify=True)
+    classify = make_classifier("decision", examples, detail=True, clarify=True, intent=True)
     if args.no_answer:
         def only_route(case: dict) -> dict:
             said = " ".join(t["text"] for t in case["turns"] if t["role"] == "customer")

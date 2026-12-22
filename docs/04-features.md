@@ -18,6 +18,7 @@
 | F-12 | 답변 없이 유형과 처리만 보기 | `__main__.py`, `evaluate_dialogs.py` | `test_lookup.py` | **확인 전** (실제 모델로 돌리지 못함) |
 | F-13 | 블라인드 문의 예측 파일 만들기 | `submission.py`, `predict.py` | `test_submission.py` | 완료 |
 | F-14 | 답변과 정답을 엑셀로 비교 | `export_review.py`, `export_dialogs.py` | 없음 | 만듦 (확인 기준 없음) |
+| F-15 | 용건이 두 개면 첫 용건으로 유형 정하기 | `split.py` | `test_agent.py` | 완료 |
 
 ## 조회 도구
 

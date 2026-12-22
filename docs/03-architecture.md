@@ -47,7 +47,7 @@ flowchart TB
 | 단계 | 파일 | 하는 일 |
 | --- | --- | --- |
 | 대화 | `conversation.py` | 되물은 뒤의 답을 앞 문의와 합치고, 최근 대화 4번을 기억한다 |
-| 분류 | `routers.py`, `recheck.py`, `examples.py` | 비슷한 정답 문의를 예시로 붙여 유형을 고른다 |
+| 분류 | `routers.py`, `recheck.py`, `split.py`, `examples.py` | 비슷한 정답 문의를 예시로 붙여 유형을 고른다. 용건이 두 개면 첫 용건으로 고르고, 진행 중인 반품·교환 건은 먼저 본다([용건 나누기](10-intent-split-plan.md)) |
 | 처리 판단 | `graph.py` | 아래 순서대로 처리를 정한다 |
 | 답변 | `lookup_answer.py` | 조회하면서 답을 쓰고, 보내기 전에 검사한다 |
 | 조회 | `admin.py` | 주문 권한을 확인하고 값을 계산해 돌려준다 |
@@ -105,7 +105,7 @@ gate에 오기 전에, 확신도가 낮은 `OTHER`라도 주문번호나 상품�
 | 모델 | 쓰는 곳 |
 | --- | --- |
 | `gpt-6-luna` | 유형 분류 (Decisions API) |
-| `gpt-5.6-luna` | 되묻기 직전 재확인, 비교용 LLM 라우터 |
+| `gpt-5.6-luna` | 되묻기 직전 재확인, 용건 나누기, 비교용 LLM 라우터 |
 | `gpt-5.6-terra` | 답변과 조회 도구 고르기 |
 
 ## 6. 설계 원칙
