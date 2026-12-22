@@ -12,6 +12,7 @@
 이력
 2026-12-22  eple  처음 작성 — 어드민 조회 도구
 2026-12-22  eple  상세와 옵션의 값 나누기, 주문에 접수된 반품 표시
+2026-12-22  eple  상품 이름을 뺀 글(without_names) 추가
 """
 
 from __future__ import annotations
@@ -190,6 +191,13 @@ class Admin:
     def mentions(self, text: str) -> bool:
         """글에 등록된 상품 이름이 그대로 들어 있는가."""
         return any(_plain(p["name"]) in _plain(text) for p in self.data["products"])
+
+    def without_names(self, text: str) -> str:
+        """글에서 등록된 상품 이름을 뺀다. 띄어쓰기도 함께 없어진다."""
+        text = _plain(text)
+        for name in sorted((_plain(p["name"]) for p in self.data["products"]), key=len, reverse=True):
+            text = text.replace(name, "")
+        return text
 
     # 찾기
 

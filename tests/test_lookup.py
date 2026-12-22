@@ -155,6 +155,23 @@ def test_product_name_alone_keeps_the_last_route():
     assert talk.say("캔버스화요")["route"] == "SHIPPING" and talk.say("안녕")["route"] == "OTHER"
 
 
+@pytest.mark.parametrize("text,confidence,unclear,route", [
+    ("O-1001 이거 다른 데서 산 건데 거기 반품 접수해 주세요", 0.97, 0.02, "OTHER"),  # 확실한 범위 밖
+    ("캔버스화 만든 회사에서 사람 뽑는지 알고 싶어요", 0.97, 0.02, "OTHER"),
+    ("O-1001로 주문했어요", 0.97, 0.02, "SHIPPING"),  # 번호만 말함
+    ("캔버스화요", 0.97, 0.02, "SHIPPING"),
+    ("O-1001 이거 어제 말한 건데 한번 봐 주시면 좋겠어요", 0.97, 0.9, "SHIPPING"),  # 뜻을 알 수 없음
+    ("O-1001 이거 어제 말한 건데 한번 봐 주시면 좋겠어요", 0.4, 0.02, "SHIPPING"),  # 확실하지 않음
+])
+def test_sure_out_of_scope_does_not_keep_the_last_route(text, confidence, unclear, route):
+    other = {"route": "OTHER", "confidence": confidence, "reason": "", "unclear": unclear}
+    classify = lambda s: {"route": "SHIPPING", "confidence": 0.9, "reason": ""} if s["question"] == "언제 와요?" else other
+    admin = NS(mentions=lambda t: "캔버스화" in t, without_names=lambda t: t.replace("캔버스화", ""))
+    talk = Conversation(build_agent(classify, lambda s: {"message": "답", "needs_lookup": False}), admin)
+    talk.say("언제 와요?")
+    assert talk.say(text)["route"] == route
+
+
 def test_external_order_is_out_of_scope():
     out, _ = run({"is_external_channel": True}, "call", ("주문하신 사이트의 고객센터로 문의해 주세요.", False))
     assert out["action"] == "OUT_OF_SCOPE" and "사이트" in out["message"]

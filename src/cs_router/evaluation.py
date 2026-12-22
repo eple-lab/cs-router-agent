@@ -10,6 +10,7 @@
 이력
 2026-12-22  eple  처음 작성 — 여러 문의 실행과 채점
 2026-12-22  eple  결과에 되묻기 확률(unclear) 추가
+2026-12-22  eple  재확인 호출이 실패한 문의도 실패로 셈
 """
 
 from __future__ import annotations
@@ -34,6 +35,8 @@ def classify_many(classify: Classifier, questions, workers: int = 8, attempts: i
                 result = classify({"question": question})
                 if result["route"] not in ROUTES:
                     raise ValueError("허용하지 않은 유형")
+                if "호출 실패" in result["reason"]:  # 재확인이 실패한 결과는 점수로 쓰지 않는다
+                    raise RuntimeError("재확인 호출 실패")
                 return {"pred": result["route"], "confidence": result["confidence"], "reason": result["reason"], "unclear": result.get("unclear"), "error": ""}
             except Exception as error:
                 name = type(error).__name__

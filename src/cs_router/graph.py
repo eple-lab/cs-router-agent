@@ -7,6 +7,7 @@
 4. 모델 호출이 실패하면 오류 내용을 숨기고 상담원 이관으로 보낸다.
 5. 새 문의만으로 유형을 정하기 어려우면 이전 대화를 붙여 한 번 더 분류한다.
 6. 조회할 수 있으면, 네 유형 사이에서만 헷갈리는 문의는 이관하지 않고 조회해 답한다. 주문번호나 상품명만 말하면 앞 문의의 유형을 잇는다.
+   다른 내용까지 길게 말했고 범위 밖이 확실하면 잇지 않는다.
    확실하지 않은 OTHER는 주문번호나 상품명이 있으면 네 유형 중 가장 가까운 것으로 본다.
 7. 실제 상담원 시스템에는 연결하지 않는다. 안내 문장까지만 만든다.
 
@@ -17,6 +18,7 @@
 2026-12-22  eple  모호한 문의를 되묻는 CLARIFY 추가
 2026-12-22  eple  이전 대화로 다시 분류, 어드민 조회 상태, 범위 밖 안내처 추가
 2026-12-22  eple  조회하면 답할 수 있는 문의는 이관하지 않게 고침
+2026-12-22  eple  확실한 범위 밖 문의는 앞 유형을 잇지 않게, 영어 단어 속 as를 A/S로 읽지 않게 고침
 """
 
 from __future__ import annotations
@@ -34,13 +36,14 @@ log = logging.getLogger(__name__)
 DEFAULT_THRESHOLD = 0.5
 CLARIFY_THRESHOLD = 0.6  # 조정용과 어려운 문의에서 정했다
 MAX_OTHER = 0.2  # 응대 범위 안이라고 볼 OTHER 확률의 상한
+NAME_ONLY_CHARS = 10  # 주문번호와 상품명을 뺀 글자가 이만큼 이하면 그것만 말한 것으로 본다. 예: "로 주문했어요"
 ORDER_ID = re.compile(r"(?<![A-Za-z0-9])[Oo]-?\d{4}(?!\d)")
 ESCALATE_MESSAGE = "정확한 확인을 위해 상담원에게 연결해 드리겠습니다."
 OUT_OF_SCOPE_MESSAGE = "모두몰 고객센터에서 확인하기 어려운 문의입니다. 상품, 주문, 배송, 교환·반품 문의라면 조금 더 자세히 적어 주세요."
 
 # 매뉴얼 7.1의 안내처. 위에서부터 처음 걸린 것을 쓴다.
 OUT_OF_SCOPE_MESSAGES = [
-    (r"수리|고장|a/?s(?![a-z])|에이에스", "제품 수리나 A/S는 모두몰에서 확인하기 어렵습니다. 해당 제조사 고객센터로 문의해 주세요."),
+    (r"수리|고장|(?<![a-z])a/?s(?![a-z])|에이에스", "제품 수리나 A/S는 모두몰에서 확인하기 어렵습니다. 해당 제조사 고객센터로 문의해 주세요."),
     (r"다른 (사이트|쇼핑몰|몰)|오픈마켓|제휴몰|타\s?(사이트|쇼핑몰|몰)", "다른 사이트에서 주문하신 건은 모두몰에서 확인하기 어렵습니다. 주문하신 사이트의 고객센터로 문의해 주세요."),
 ]
 
@@ -97,6 +100,14 @@ def check_question(question: object) -> str:
     return question.strip()
 
 
+def says_only_names(question: str, admin) -> bool:
+    """주문번호나 상품명 말고는 거의 말하지 않았는가."""
+    rest = ORDER_ID.sub("", question)
+    if admin is not None:
+        rest = admin.without_names(rest)
+    return len(re.sub(r"[\W_]+", "", rest)) <= NAME_ONLY_CHARS
+
+
 def make_gate(threshold: float = DEFAULT_THRESHOLD, clarify_threshold: float = CLARIFY_THRESHOLD):
     """뜻을 알 수 있는지, 확신도, 유형 순서로 본다.
 
@@ -133,10 +144,14 @@ def build_agent(classify: Classifier, answer=None, threshold: float = DEFAULT_TH
                 unsure = result["route"] == "OTHER" or result["confidence"] < threshold
                 if unsure and result["route"] != "OTHER" and result["route"] == state.get("last_route"):
                     return {**result, "confidence": max(result["confidence"], threshold)}  # 같은 주제가 이어진다
-                if unsure and state.get("last_route") and (
+                sure_outside = (  # unclear를 주지 않는 라우터는 확실하다고 보지 않는다
+                    result["route"] == "OTHER" and result["confidence"] >= threshold
+                    and result.get("unclear", 1.0) < clarify_threshold and not state.get("followed_up")
+                    and not says_only_names(state["question"], state.get("admin")))
+                if unsure and not sure_outside and state.get("last_route") and (
                         ORDER_ID.search(state["question"]) or state.get("admin") is not None and state["admin"].mentions(state["question"])):
                     return {"route": state["last_route"], "confidence": threshold, "unclear": 0.0,
-                            "reason": "주문번호나 상품명을 말해 앞 문의의 유형을 이음"}
+                            "reason": f"주문번호나 상품명을 말해 앞 문의의 유형을 이음: {result['reason']}"}
                 if result["confidence"] < threshold and state.get("last_route") and result.get("best_inside") == state["last_route"]:
                     return {**result, "route": state["last_route"], "confidence": threshold, "unclear": 0.0}  # "네, 그렇게 해 주세요"
             admin = state.get("admin")

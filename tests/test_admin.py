@@ -317,3 +317,10 @@ def test_waiting_option_is_not_for_sale(admin):
     jacket = admin.call("get_restock_info", {"product": "가죽 자켓"})
     assert "살 수 없고" in jacket["option_status"] and jacket["expected_date"] == "2026-09-01"
     assert "option_status" not in admin.call("get_restock_info", {"product": "스니커즈"})
+
+
+def test_without_names_leaves_the_rest():
+    from cs_router.admin import Admin
+    admin = Admin({"as_of_date": "2026-08-21", "products": [{"name": "캔버스화"}, {"name": "캔버스화 (키즈)"}]}, [])
+    assert admin.without_names("캔버스화 키즈로 살게요") == "로살게요"
+    assert admin.without_names("") == "" and admin.without_names("배송 언제") == "배송언제"

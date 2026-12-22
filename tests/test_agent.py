@@ -247,3 +247,24 @@ def test_recheck_only_before_asking_back():
     assert fixed_typo["route"] == "RETURN_REFUND" and fixed_typo["unclear"] == 0.0 and len(calls) == 1
     for answer in (NS(must_ask=True), None, TimeoutError()):
         assert run(vague(0.9), answer)["unclear"] == 0.9
+
+
+def test_recheck_failure_is_not_counted_as_a_result():
+    from cs_router.recheck import make_recheck_classifier
+    def down(**kw):
+        raise TimeoutError("비밀 내부 정보")
+    classify = make_recheck_classifier(vague(0.9), NS(responses=NS(parse=down)))
+    out = classify({"question": "환뷸 들어왓나용"})
+    assert "호출 실패" in out["reason"] and "비밀" not in out["reason"]
+    assert ask(build_agent(classify), "환뷸 들어왓나용")["action"] == "CLARIFY"  # 고객에게는 그대로 되묻는다
+    batch = ev.classify_many(classify, ["환뷸 들어왓나용"], wait=0)
+    assert batch["pred"].isna().all() and batch["error"].tolist() == ["RuntimeError"]
+
+
+@pytest.mark.parametrize("question,after_service", [
+    ("A/S 되나요?", True), ("as 신청이요", True), ("제품as 되나요", True), ("수리해 주세요", True),
+    ("canvas 가방 행사 언제 해요?", False), ("adidas 입점하나요?", False), ("Christmas 행사 하나요?", False),
+])
+def test_after_service_is_not_found_inside_english_words(question, after_service):
+    from cs_router.graph import out_of_scope_message
+    assert ("A/S" in out_of_scope_message(question)) == after_service

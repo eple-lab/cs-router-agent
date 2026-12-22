@@ -4,12 +4,13 @@
 1. 첫째 라우터가 OTHER이고 되물어야 한다고 볼 때만 LLM을 부른다. 나머지는 그대로 통과시킨다.
 2. LLM은 오타를 고쳐 읽고, 되물어야 하는지와 유형을 함께 답한다.
 3. 뜻을 알 수 있으면 그 유형으로 바꾸고, 모호하면 첫째 라우터의 판단대로 되묻게 둔다.
-4. LLM 호출이 실패해도 되묻기로 둔다. 답을 지어내지 않는다.
+4. LLM 호출이 실패해도 되묻기로 둔다. 답을 지어내지 않는다. 채점에서 셀 수 있게 reason에 "호출 실패"를 남긴다.
 
 근거: docs/01-clarify-plan.md 6절 · docs/decisions/0007-recheck-before-clarify.md
 
 이력
 2026-12-22  eple  처음 작성 — 오타 문의를 되묻지 않게 다시 확인
+2026-12-22  eple  호출 실패를 reason에 남김
 """
 
 from __future__ import annotations
@@ -57,7 +58,7 @@ def make_recheck_classifier(first: Classifier, client, model: str = LLM_MODEL,
             ).output_parsed
         except Exception as error:
             log.warning("다시 확인 실패: %s", type(error).__name__)
-            return result
+            return {**result, "reason": f"{result['reason']} (다시 확인 호출 실패)"}
         if seen is None or seen.must_ask:
             return result
         return {"route": seen.route, "confidence": seen.confidence, "unclear": 0.0,
