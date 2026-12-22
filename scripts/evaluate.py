@@ -46,7 +46,7 @@ def main() -> None:
     seconds = time.perf_counter() - started
     name = f"{args.router}-{args.examples}{'-detail' if args.detail else ''}{'-clarify' if args.clarify else ''}-{args.split}"
     Path("outputs").mkdir(exist_ok=True)
-    result.to_csv(f"outputs/{name}.csv", index=False, encoding="utf-8")
+    result.to_csv(f"outputs/{name}.csv", index=False, encoding="utf-8-sig")  # 엑셀에서 한글이 깨지지 않게
 
     s = score(result)
     print(f"[{name}] {s['n']}건  정확도 {s['accuracy']:.3f}  macro F1 {s['macro_f1']:.3f}  {seconds:.1f}초\n")
