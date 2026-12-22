@@ -1,0 +1,48 @@
+# 모두몰 고객 응대 라우터 에이전트
+
+고객 문의 한 건을 읽고 유형을 분류해 **매뉴얼로 답하거나, 범위 밖이라고 안내하거나, 상담원에게 넘기는** 에이전트입니다. 모두몰은 가상의 쇼핑몰이고 데이터는 모두 합성입니다.
+
+구조와 평가 원칙은 [MVP 계획](docs/00-mvp-plan.md), 결정 이유는 [결정 기록](docs/decisions/README.md)에 있습니다.
+
+## 실행
+
+[uv](https://docs.astral.sh/uv/)가 필요합니다.
+
+```powershell
+uv sync
+uv run python scripts/download_data.py
+uv run python -m cs_router "배송비 얼마예요?" --router rule --no-answer
+```
+
+LLM, Decisions API 라우터와 답변은 OpenAI 키가 필요합니다. `.env.example`을 `.env`로 복사해 키를 넣습니다.
+
+```powershell
+uv run python -m cs_router "운동화는 얼마부터 무료배송이에요?"
+```
+
+## 채점과 테스트
+
+```powershell
+uv run python scripts/evaluate.py --router rule --split dev
+uv run pytest
+```
+
+`--split hard`는 어려운 문의 72건입니다. `--split holdout`은 라우터를 모두 정한 뒤 `--final`을 붙여 한 번만 엽니다.
+
+## 점수 (macro F1)
+
+| 라우터 | 조정용 76건 | 어려운 문의 72건 | holdout 77건 |
+| --- | --- | --- | --- |
+| 규칙 | 0.663 | 0.528 | 0.609 |
+| LLM + 비슷한 예시 + 세부 기준 | 0.987 | 0.813 | **0.935** |
+| Decisions API + 비슷한 예시 + 세부 기준 | 0.974 | 0.763 | 0.896 |
+
+세부 기준은 앞의 두 묶음을 보고 썼으므로 holdout 점수가 실제 실력에 가깝습니다. 비교 과정과 선택 이유는 [결정 0003](docs/decisions/0003-router-choice.md)에 있습니다.
+
+## 아직 없는 것
+
+되묻기, 반복 문의·보상 요구 이관, 어드민 조회, 답변 자동 평가, 데모 화면은 다음 단계입니다. 상담원 이관은 안내 문장까지만 만들고 실제 시스템에는 연결하지 않습니다.
+
+## 데이터 출처
+
+[modumall-agent-data](https://github.com/88chacha/modumall-agent-data)의 합성 데이터를 내려받아 씁니다. 저장소에는 데이터를 포함하지 않습니다.
