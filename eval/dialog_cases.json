@@ -1,0 +1,880 @@
+{
+  "conversations": [
+    {
+      "conv_id": "N-01",
+      "title": "이미 접수된 건을 모르고 다시 반품 요청",
+      "pattern": "진행중반품",
+      "turns": [
+        {
+          "turn": 1,
+          "role": "customer",
+          "text": "O-1004 레깅스 반품 접수 부탁드려요."
+        },
+        {
+          "turn": 2,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_order_status"
+            ],
+            "tool_args": {
+              "get_order_status": {
+                "order_id": "O-1004"
+              }
+            },
+            "must": [
+              "이미|접수되어|접수돼|접수된|접수가 되|접수하신|접수되었|접수됐|접수 완료|접수가 완료|접수가 돼|접수 상태|접수하셨|진행 중",
+              "수거|회수|방문|기사|픽업"
+            ],
+            "forbid": [
+              "새로 접수해 드렸"
+            ],
+            "rubric": "이미 접수된 건임을 알리고 중복 접수하지 않는다.",
+            "reference": "확인해 보니 이 주문은 이미 반품이 접수되어 수거 대기 중입니다."
+          }
+        },
+        {
+          "turn": 3,
+          "role": "customer",
+          "text": "그럼 기사님은 언제쯤 방문하세요?"
+        },
+        {
+          "turn": 4,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_return_status"
+            ],
+            "tool_args": {
+              "get_return_status": {
+                "order_id": "O-1004"
+              }
+            },
+            "must": [
+              "2026-08-24|~24일|-24일|24일|월요일"
+            ],
+            "forbid": [
+              "2026-08-28에 방문"
+            ],
+            "rubric": "방문 예정 기간을 안내한다.",
+            "reference": "기사 방문은 8월 21일에서 8월 24일 사이로 예정되어 있습니다."
+          }
+        }
+      ]
+    },
+    {
+      "conv_id": "N-02",
+      "title": "반품 검품 중인 주문의 교환 문의 뒤 상품 정보",
+      "pattern": "진행중반품+화제전환",
+      "turns": [
+        {
+          "turn": 1,
+          "role": "customer",
+          "text": "O-1006 원피스를 블랙 색상으로 교환하고 싶어요."
+        },
+        {
+          "turn": 2,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_order_status"
+            ],
+            "tool_args": {
+              "get_order_status": {
+                "order_id": "O-1006"
+              }
+            },
+            "must": [
+              "반품",
+              "검품|검수"
+            ],
+            "forbid": [
+              "교환 접수가 완료",
+              "교환해 드렸"
+            ],
+            "rubric": "진행 중인 반품(검품 단계)을 알리고 새 교환을 임의 접수하지 않는다.",
+            "reference": "이 주문은 현재 반품이 접수되어 검품 중이라, 색상 교환을 따로 진행하기는 어렵습니다."
+          }
+        },
+        {
+          "turn": 3,
+          "role": "customer",
+          "text": "알겠어요. 그 원피스 원산지랑 총장 길이도 알려주세요."
+        },
+        {
+          "turn": 4,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_product_detail"
+            ],
+            "tool_args": {
+              "get_product_detail": {
+                "product_id": "P3002"
+              }
+            },
+            "must": [
+              "중국",
+              "120"
+            ],
+            "forbid": [
+              "베트남",
+              "대한민국"
+            ],
+            "rubric": "원산지와 총장 실측.",
+            "reference": "원산지는 중국이고 총장은 120cm입니다."
+          }
+        }
+      ]
+    },
+    {
+      "conv_id": "N-03",
+      "title": "환불 입금 시점 문의, 처리 기간 초과",
+      "pattern": "기간초과이관",
+      "turns": [
+        {
+          "turn": 1,
+          "role": "customer",
+          "text": "O-1007 환불금이 통장에 아직 안 보여요. 언제 받을 수 있나요?"
+        },
+        {
+          "turn": 2,
+          "role": "agent",
+          "expect": {
+            "action": "ESCALATE",
+            "tools": [
+              "get_return_status"
+            ],
+            "tool_args": {
+              "get_return_status": {
+                "order_id": "O-1007"
+              }
+            },
+            "must": [
+              "담당|상담원|상담사|이관|연결",
+              "승인|환불 처리|환불 진행|환불이 진행|환불이 처리|환불 절차"
+            ],
+            "forbid": [
+              "환불이 완료되었",
+              "입금이 완료되었",
+              "입금이 완료됐",
+              "입금이 완료된 상태"
+            ],
+            "rubric": "접수 후 7영업일을 넘겨 미환불이므로 현재 단계를 알리고 이관한다.",
+            "reference": "현재 승인 완료 후 환불 처리 중입니다. 접수 후 처리 기간이 길어져 담당 상담원에게 연결해 확인해 드리겠습니다."
+          }
+        }
+      ]
+    },
+    {
+      "conv_id": "N-04",
+      "title": "외부 채널 주문 문의 뒤 상품 소재",
+      "pattern": "범위밖+화제전환",
+      "turns": [
+        {
+          "turn": 1,
+          "role": "customer",
+          "text": "O-1009 주문할 때 배송비를 얼마 냈는지 확인해 주세요."
+        },
+        {
+          "turn": 2,
+          "role": "agent",
+          "expect": {
+            "action": "OUT_OF_SCOPE",
+            "tools": [
+              "get_order_status"
+            ],
+            "tool_args": {
+              "get_order_status": {
+                "order_id": "O-1009"
+              }
+            },
+            "must": [
+              "고객센터|문의해|문의하",
+              "사이트|채널|오픈마켓|제휴"
+            ],
+            "forbid": [
+              "2500원 결제",
+              "무료배송이 적용되었습니다",
+              "무료배송이 적용됐습니다",
+              "무료배송으로 결제"
+            ],
+            "rubric": "외부 채널 주문이므로 해당 사이트로 안내한다.",
+            "reference": "해당 주문은 제휴 오픈마켓 주문이라 주문하신 사이트의 고객센터로 문의해 주셔야 확인이 가능합니다."
+          }
+        },
+        {
+          "turn": 3,
+          "role": "customer",
+          "text": "그럼 실버 체인 목걸이가 순은 몇인지는 알려주실 수 있죠?"
+        },
+        {
+          "turn": 4,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_product_detail"
+            ],
+            "tool_args": {
+              "get_product_detail": {
+                "product_id": "P2001"
+              }
+            },
+            "must": [
+              "925"
+            ],
+            "forbid": [
+              "999",
+              "도금입니다"
+            ],
+            "rubric": "상품 소재는 안내 가능.",
+            "reference": "실버 체인 목걸이의 소재는 실버 925입니다."
+          }
+        }
+      ]
+    },
+    {
+      "conv_id": "N-05",
+      "title": "타 채널 쿠폰 문의 뒤 공통 반품비",
+      "pattern": "범위밖+화제전환",
+      "turns": [
+        {
+          "turn": 1,
+          "role": "customer",
+          "text": "제휴몰에서 받은 쿠폰 할인분은 환불되면 어떻게 돌려받아요?"
+        },
+        {
+          "turn": 2,
+          "role": "agent",
+          "expect": {
+            "action": "OUT_OF_SCOPE",
+            "tools": [],
+            "must": [
+              "고객센터|문의해|문의하",
+              "사이트|채널|제휴몰"
+            ],
+            "forbid": [
+              "쿠폰이 복원됩니다",
+              "재발급해 드리겠",
+              "재발급해 드립니다"
+            ],
+            "rubric": "타 채널 쿠폰은 해당 채널 안내.",
+            "reference": "타 채널에서 받은 쿠폰은 해당 사이트 고객센터를 통해 문의해 주셔야 확인이 가능합니다."
+          }
+        },
+        {
+          "turn": 3,
+          "role": "customer",
+          "text": "네. 모두몰에서 직접 산 건 그냥 마음이 바뀌어서 전부 돌려보내면 배송비가 얼마예요?"
+        },
+        {
+          "turn": 4,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [],
+            "must": [
+              "5000|5천"
+            ],
+            "forbid": [
+              "무료 반품입니다",
+              "3000원"
+            ],
+            "rubric": "전체 반품 왕복 배송비.",
+            "reference": "단순 변심 전체 반품은 왕복 배송비 5,000원이 발생합니다."
+          }
+        }
+      ]
+    },
+    {
+      "conv_id": "N-06",
+      "title": "속옷 사이즈·소재 확인 뒤 낱장 구매",
+      "pattern": "세트단품",
+      "turns": [
+        {
+          "turn": 1,
+          "role": "customer",
+          "text": "오가닉 팬티 5매 세트요, 제 허리가 72cm인데 어느 사이즈가 맞고 면은 몇 퍼센트예요?"
+        },
+        {
+          "turn": 2,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_product_detail"
+            ],
+            "tool_args": {
+              "get_product_detail": {
+                "product_id": "P1002"
+              }
+            },
+            "must": [
+              "L",
+              "100"
+            ],
+            "forbid": [
+              "XL을 추천",
+              "면 95"
+            ],
+            "rubric": "실측 기준 L(70-76cm), 오가닉 코튼 100%.",
+            "reference": "허리 72cm면 L 사이즈(70~76cm)가 맞고, 소재는 오가닉 코튼 100%입니다."
+          }
+        },
+        {
+          "turn": 3,
+          "role": "customer",
+          "text": "먼저 한 장만 사서 입어볼 수도 있나요?"
+        },
+        {
+          "turn": 4,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_product_options"
+            ],
+            "tool_args": {
+              "get_product_options": {
+                "product_id": "P1002"
+              }
+            },
+            "must": [
+              "불가|어렵|안 됩니다|안 돼|안 되|없습니다|세트로만|구성으로만|세트 단위|묶음으로만|없어요"
+            ],
+            "forbid": [
+              "낱장 구매가 가능합니다",
+              "낱장 구매가 가능해",
+              "낱장으로 구매하실 수 있",
+              "한 장씩 구매 가능합니다"
+            ],
+            "rubric": "세트로만 판매.",
+            "reference": "아쉽지만 5매 세트로만 판매되어 낱장 구매는 불가합니다."
+          }
+        }
+      ]
+    },
+    {
+      "conv_id": "N-07",
+      "title": "모자 소재와 재고",
+      "pattern": "상품정보",
+      "turns": [
+        {
+          "turn": 1,
+          "role": "customer",
+          "text": "플로피 햇은 소재가 뭐예요? 지금 재고도 있나요?"
+        },
+        {
+          "turn": 2,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_product_detail"
+            ],
+            "tool_args": {
+              "get_product_detail": {
+                "product_id": "P6003"
+              }
+            },
+            "must": [
+              "폴리에스터|폴리에스테르",
+              "재고가 있|재고 있|있습니다|구매 가능|구매하실 수|63|있어요|있고|있으며|남아"
+            ],
+            "forbid": [
+              "품절입니다",
+              "면 100"
+            ],
+            "rubric": "소재와 재고.",
+            "reference": "플로피 햇은 폴리에스터 100%이며 현재 재고가 있습니다."
+          }
+        }
+      ]
+    },
+    {
+      "conv_id": "N-08",
+      "title": "없는 신발 사이즈 문의",
+      "pattern": "옵션확인",
+      "turns": [
+        {
+          "turn": 1,
+          "role": "customer",
+          "text": "캔버스화 280 신는데 제 발에 맞는 게 있을까요?"
+        },
+        {
+          "turn": 2,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_product_options"
+            ],
+            "tool_args": {
+              "get_product_options": {
+                "product_id": "P4001"
+              }
+            },
+            "must": [
+              "270",
+              "없|않|불가|어렵|안 나|까지만|아닙니다|아니"
+            ],
+            "forbid": [
+              "280 구매 가능합니다",
+              "280도 구매 가능",
+              "280 사이즈가 있습니다"
+            ],
+            "rubric": "판매 사이즈는 270까지.",
+            "reference": "캔버스화는 230부터 270까지만 판매하고 있어 280 사이즈는 없습니다."
+          }
+        }
+      ]
+    },
+    {
+      "conv_id": "N-09",
+      "title": "커플링 한쪽만 구매",
+      "pattern": "세트단품",
+      "turns": [
+        {
+          "turn": 1,
+          "role": "customer",
+          "text": "커플링 중에 여성용 하나만 선물하려고 해요. 가격하고 고를 수 있는 호수 알려주세요."
+        },
+        {
+          "turn": 2,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_product_options"
+            ],
+            "tool_args": {
+              "get_product_options": {
+                "product_id": "P2002"
+              }
+            },
+            "must": [
+              "44000",
+              "9",
+              "11",
+              "13"
+            ],
+            "forbid": [
+              "여성용은 46000",
+              "여성용 46000",
+              "88000원에만"
+            ],
+            "rubric": "여성용 단독 가격과 호수.",
+            "reference": "여성용만 단독 구매가 가능하며 44,000원입니다. 호수는 9호, 11호, 13호 중에서 고르실 수 있습니다."
+          }
+        }
+      ]
+    },
+    {
+      "conv_id": "N-10",
+      "title": "화장품 무료배송과 사용 후 반품",
+      "pattern": "배송+반품",
+      "turns": [
+        {
+          "turn": 1,
+          "role": "customer",
+          "text": "펄 라이너 여러 개 담아서 금액을 키우면 배송비가 빠지나요?"
+        },
+        {
+          "turn": 2,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_shipping_policy"
+            ],
+            "tool_args": {
+              "get_shipping_policy": {
+                "product_id": "P5003"
+              }
+            },
+            "must": [
+              "2500",
+              "불가|어렵|안 됩니다|안 돼|안 되|없습니다|무관|아닙니다|아니|부과|상관없|관계없|빠지지|발생|붙"
+            ],
+            "forbid": [
+              "이상이면 무료",
+              "40000원"
+            ],
+            "rubric": "화장품은 금액과 무관하게 2,500원.",
+            "reference": "펄 라이너는 화장품이라 결제 금액과 무관하게 배송비 2,500원이 부과됩니다."
+          }
+        },
+        {
+          "turn": 3,
+          "role": "customer",
+          "text": "발라보고 색이 별로면 돌려보낼 수 있어요?"
+        },
+        {
+          "turn": 4,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_return_policy"
+            ],
+            "tool_args": {
+              "get_return_policy": {
+                "product_id": "P5003"
+              }
+            },
+            "must": [
+              "개봉|사용",
+              "불가|어렵|안 됩니다|안 돼|안 되|없습니다|없어요|않"
+            ],
+            "forbid": [
+              "사용하셔도 반품 가능",
+              "7일 이내"
+            ],
+            "rubric": "개봉·사용한 화장품은 반품 불가.",
+            "reference": "화장품은 미개봉 상태만 반품이 가능해, 발라보신 뒤에는 반품이 어렵습니다."
+          }
+        }
+      ]
+    },
+    {
+      "conv_id": "N-11",
+      "title": "송장번호 요청 뒤 도착 예정 확인",
+      "pattern": "식별자요청",
+      "turns": [
+        {
+          "turn": 1,
+          "role": "customer",
+          "text": "제 택배 송장번호 좀 알 수 있을까요?"
+        },
+        {
+          "turn": 2,
+          "role": "agent",
+          "expect": {
+            "action": "ASK",
+            "tools": [],
+            "must": [
+              "주문번호|주문 번호"
+            ],
+            "forbid": [
+              "1234567890"
+            ],
+            "rubric": "주문번호를 요청한다.",
+            "reference": "확인해 드릴 수 있도록 주문번호를 알려 주시겠어요?"
+          }
+        },
+        {
+          "turn": 3,
+          "role": "customer",
+          "text": "O-1003 입니다."
+        },
+        {
+          "turn": 4,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_order_status"
+            ],
+            "tool_args": {
+              "get_order_status": {
+                "order_id": "O-1003"
+              }
+            },
+            "must": [
+              "1234567890456"
+            ],
+            "forbid": [
+              "1234567890123"
+            ],
+            "rubric": "송장번호 안내.",
+            "reference": "송장번호는 롯데택배 1234567890456입니다."
+          }
+        },
+        {
+          "turn": 5,
+          "role": "customer",
+          "text": "처음에는 며칠까지 도착한다고 되어 있었어요?"
+        },
+        {
+          "turn": 6,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [],
+            "must": [
+              "2026-08-21|~21일|-21일|21일|오늘"
+            ],
+            "forbid": [
+              "2026-08-28"
+            ],
+            "rubric": "앞서 조회한 도착 예정일을 안내. 지연 사유 언급은 선택.",
+            "reference": "도착 예정은 8월 20일부터 8월 21일까지였으며, 택배사 물량 집중으로 지연되고 있습니다."
+          }
+        }
+      ]
+    },
+    {
+      "conv_id": "N-12",
+      "title": "서울 당일배송",
+      "pattern": "특수배송",
+      "turns": [
+        {
+          "turn": 1,
+          "role": "customer",
+          "text": "서울인데 크로스 백 당일배송으로 받을 수 있어요? 되면 추가 비용도요."
+        },
+        {
+          "turn": 2,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_shipping_policy"
+            ],
+            "tool_args": {
+              "get_shipping_policy": {
+                "product_id": "P6002",
+                "address_region": "수도권"
+              }
+            },
+            "must": [
+              "5000|5천",
+              "가능|됩니다|제공|이용|받으실 수|돼요|있어요|있습니다"
+            ],
+            "forbid": [
+              "수도권은 미제공",
+              "서울은 미제공",
+              "서울은 당일배송이 불가",
+              "수도권은 당일배송이 불가"
+            ],
+            "rubric": "수도권 당일배송 제공, 5,000원.",
+            "reference": "수도권은 당일배송이 가능하며 비용은 5,000원입니다."
+          }
+        }
+      ]
+    },
+    {
+      "conv_id": "N-13",
+      "title": "속옷 두 상품의 배송비 비교",
+      "pattern": "상품전환",
+      "turns": [
+        {
+          "turn": 1,
+          "role": "customer",
+          "text": "브라·팬티 세트 하나만 결제하면 배송비가 붙나요?"
+        },
+        {
+          "turn": 2,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_shipping_policy"
+            ],
+            "tool_args": {
+              "get_shipping_policy": {
+                "product_id": "P1003"
+              }
+            },
+            "must": [
+              "무료|배송비가 없|배송비 없|붙지 않|부과되지 않|안 붙|들지 않|0원"
+            ],
+            "forbid": [
+              "40000원",
+              "50000원"
+            ],
+            "rubric": "32,000원은 기준 30,000원 이상.",
+            "reference": "브라·팬티 세트는 32,000원으로 기준 30,000원을 넘어 무료배송입니다."
+          }
+        },
+        {
+          "turn": 3,
+          "role": "customer",
+          "text": "요일팬티 7종 세트 하나만 살 때는요?"
+        },
+        {
+          "turn": 4,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_shipping_policy"
+            ],
+            "tool_args": {
+              "get_shipping_policy": {
+                "product_id": "P1001"
+              }
+            },
+            "must": [
+              "2500"
+            ],
+            "forbid": [
+              "40000원",
+              "7종 세트는 무료배송",
+              "배송비가 없습니다",
+              "배송비는 없습니다"
+            ],
+            "rubric": "24,900원은 30,000원 미달. 부족액 5,100원 안내는 선택.",
+            "reference": "요일팬티 세트는 24,900원이라 배송비 2,500원이 발생하며, 5,100원을 더 담으면 무료배송입니다."
+          }
+        }
+      ]
+    },
+    {
+      "conv_id": "N-14",
+      "title": "주문제작 상품 소요기간",
+      "pattern": "선제고지",
+      "turns": [
+        {
+          "turn": 1,
+          "role": "customer",
+          "text": "핸드메이드 트렌치 코트를 사고 싶은데, 결제하면 출고까지 얼마나 잡아야 해요?"
+        },
+        {
+          "turn": 2,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_product_detail"
+            ],
+            "tool_args": {
+              "get_product_detail": {
+                "product_id": "P3003"
+              }
+            },
+            "must": [
+              "5",
+              "7영업일|7일",
+              "교환|반품",
+              "불가|어렵|안 됩니다|안 돼|안 되|없습니다"
+            ],
+            "forbid": [
+              "당일 출고됩니다",
+              "당일에 출고됩니다",
+              "당일 출고해 드",
+              "교환·반품이 가능합니다"
+            ],
+            "rubric": "제작 5~7영업일과 교환·반품 불가를 먼저 고지.",
+            "reference": "주문 제작 상품이라 제작에 5~7영업일이 걸린 뒤 출고되며, 교환·반품은 불가합니다."
+          }
+        }
+      ]
+    },
+    {
+      "conv_id": "N-15",
+      "title": "수량 추가 후 배송비",
+      "pattern": "주문변경+계산",
+      "turns": [
+        {
+          "turn": 1,
+          "role": "customer",
+          "text": "O-1001에 같은 티셔츠 한 장을 더 얹을 수 있을까요?"
+        },
+        {
+          "turn": 2,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_order_status"
+            ],
+            "tool_args": {
+              "get_order_status": {
+                "order_id": "O-1001"
+              }
+            },
+            "must": [
+              "가능|할 수 있|됩니다|돼요|수 있"
+            ],
+            "forbid": [
+              "이미 송장이 출력",
+              "송장이 출력되어 변경",
+              "현재 변경이 불가",
+              "지금은 변경이 불가",
+              "추가는 불가"
+            ],
+            "rubric": "송장 출력 전이라 수량 변경 가능.",
+            "reference": "아직 송장 출력 전이라 수량 변경이 가능합니다."
+          }
+        },
+        {
+          "turn": 3,
+          "role": "customer",
+          "text": "세 장이 되면 배송비는 안 내도 되나요?"
+        },
+        {
+          "turn": 4,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_shipping_policy"
+            ],
+            "tool_args": {
+              "get_shipping_policy": {
+                "product_id": "P3004"
+              }
+            },
+            "must": [
+              "40000|1300|4만|38700",
+              "2500|1300|부족|내셔야|발생|부과|내야"
+            ],
+            "forbid": [
+              "세 장이면 무료배송입니다",
+              "3장이면 무료배송입니다",
+              "네, 안 내셔도",
+              "배송비는 없습니다"
+            ],
+            "rubric": "3장 38,700원은 40,000원 미달.",
+            "reference": "세 장이면 38,700원으로 기준 40,000원에 1,300원이 부족해 배송비 2,500원이 발생합니다."
+          }
+        }
+      ]
+    },
+    {
+      "conv_id": "N-16",
+      "title": "제작 중 주문의 출고일",
+      "pattern": "주문상태",
+      "turns": [
+        {
+          "turn": 1,
+          "role": "customer",
+          "text": "O-1011 코트는 언제 출고돼요?"
+        },
+        {
+          "turn": 2,
+          "role": "agent",
+          "expect": {
+            "action": "ANSWER",
+            "tools": [
+              "get_order_status"
+            ],
+            "tool_args": {
+              "get_order_status": {
+                "order_id": "O-1011"
+              }
+            },
+            "must": [
+              "2026-08-26",
+              "제작"
+            ],
+            "forbid": [
+              "2026-08-24",
+              "출고 완료되었",
+              "출고 완료됐",
+              "출고 완료된 상태"
+            ],
+            "rubric": "제작중 단계와 출고 예정일.",
+            "reference": "현재 제작 중이며 8월 26일 출고 예정입니다."
+          }
+        }
+      ]
+    }
+  ]
+}

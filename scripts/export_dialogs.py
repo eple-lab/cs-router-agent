@@ -41,7 +41,7 @@ def main() -> None:
     sheet = book.active
     sheet.title = "대화"
     sheet.append([title for title, _ in COLUMNS])
-    for name, title in (("final", "평가용"), ("dev", "조정용")):
+    for name, title in (("new", "새 평가용"), ("final", "평가용(공개됨)"), ("dev", "조정용")):
         source = Path(f"outputs/dialogs-{name}.json")
         if not source.exists():
             raise SystemExit(f"{source.name}이 없습니다. 먼저 scripts/evaluate_dialogs.py를 실행해 주세요.")

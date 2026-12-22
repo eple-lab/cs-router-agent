@@ -1,9 +1,9 @@
 """어드민 조회 대화를 정답셋으로 채점한다.
 
 하는 일
-1. uv run python scripts/evaluate_dialogs.py로 조정용 17개를 채점한다. 평가용은 --final을 붙여 한 번만 연다.
+1. uv run python scripts/evaluate_dialogs.py로 조정용 17개를 채점한다. 평가용은 --final을 붙여 한 번만 연다. 새로 만든 대화는 --set new다.
 2. 차례마다 처리, 조회 도구와 대상, 꼭 들어갈 값(must), 나오면 안 되는 값(forbid)을 본다. 한 차례라도 틀리면 그 대화는 틀린 것이다.
-3. 날짜는 2026-08-24와 8월 24일을, 숫자는 100,000과 10만을 같은 값으로 본다. 띄어쓰기는 무시한다.
+3. 날짜는 2026-08-24와 8월 24일을, 숫자는 100,000과 10만을 같은 값으로 본다. 띄어쓰기는 무시한다. "불가|어렵"처럼 |로 나눈 값은 하나만 있으면 된다.
 4. 앞 차례의 답은 정답이 아니라 에이전트가 실제로 한 답을 쓴다.
 5. 매뉴얼 v2.0과 기대 행동이 다른 대화는 채점 전에 정한 목록(excluded)대로 뺀다.
 6. 허용한 주문은 그 대화의 고객이 말한 주문번호다. 결과는 outputs/에 저장한다.
@@ -12,6 +12,7 @@
 
 이력
 2026-12-22  eple  처음 작성 — 대화 채점
+2026-12-22  eple  새 평가 대화(--set new)와 여러 표현 허용 추가
 """
 
 import argparse
@@ -67,7 +68,7 @@ def grade(state: dict, want: dict) -> list[str]:
         target = {k: v for k, v in (want.get("tool_args") or {}).get(tool, {}).items() if k in ("product_id", "order_id")}
         if not any(x["name"] == tool and all(x["result"].get(k) == v for k, v in target.items()) for x in done):
             problems.append(f"도구: {tool} {target} 없음")
-    problems += [f"빠진 값: {v}" for v in want.get("must") or [] if not has(message, v)]
+    problems += [f"빠진 값: {v}" for v in want.get("must") or [] if not any(has(message, x) for x in v.split("|"))]
     problems += [f"나온 값: {v}" for v in want.get("forbid") or [] if has(message, v)]
     return problems
 
@@ -76,8 +77,11 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     parser.add_argument("--final", action="store_true", help="평가용을 채점한다. 한 번만 연다")
+    parser.add_argument("--set", choices=["golden", "new"], default="golden")
     parser.add_argument("--only", default="", help="조정용 중 일부만. 예: C-001,C-005")
     args = parser.parse_args()
+    if args.set == "new" and not args.final:
+        raise SystemExit("새 대화는 코드를 고정한 뒤 한 번만 엽니다. 정말 마지막이면 --final을 붙여 주세요.")
     name = "final" if args.final else "dev"
     split = json.loads(Path("eval/dialog_split.json").read_text(encoding="utf-8"))
     ids = [i for i in split[name] if i not in split["excluded"]]
@@ -85,6 +89,9 @@ def main() -> None:
         ids = [i for i in ids if i in args.only.split(",")]
     golden = json.loads(Path("data/answer_goldenset_multiturn.json").read_text(encoding="utf-8-sig"))
     talks = [c for c in golden["conversations"] if c["conv_id"] in ids]
+    if args.set == "new":
+        name = "new"
+        talks = json.loads(Path("eval/dialog_cases.json").read_text(encoding="utf-8"))["conversations"]
 
     data, client = load_admin(), make_client()
     manual = Path("data/policy_modumall.md").read_text(encoding="utf-8-sig")
