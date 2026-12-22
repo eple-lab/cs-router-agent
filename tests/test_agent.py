@@ -225,3 +225,23 @@ def test_unclear_is_asked_in_the_same_call():
     out = r.make_decision_classifier(NS(decisions=NS(create=create)), ask_unclear=True)({"question": "얼마요?"})
     assert out["unclear"] == 0.8 and out["route"] == "OTHER"
     assert len(sent) == 1 and [q["name"] for q in sent[0]] == ["route", "unclear"]
+
+
+def test_recheck_only_before_asking_back():
+    from cs_router.recheck import make_recheck_classifier
+    calls = []
+    def client(answer):
+        def parse(**kw):
+            calls.append(1)
+            if isinstance(answer, Exception):
+                raise answer
+            return NS(output_parsed=answer)
+        return NS(responses=NS(parse=parse))
+    typo = NS(must_ask=False, route="RETURN_REFUND", confidence=0.9, corrected="환불 들어왔나요", reason="환불 확인")
+    run = lambda first, answer: make_recheck_classifier(first, client(answer))({"question": "환뷸 들어왓나용"})
+    assert run(vague(0.9, "SHIPPING"), typo)["route"] == "SHIPPING" and not calls
+    assert run(vague(0.1), typo)["route"] == "OTHER" and not calls
+    fixed_typo = run(vague(0.9), typo)
+    assert fixed_typo["route"] == "RETURN_REFUND" and fixed_typo["unclear"] == 0.0 and len(calls) == 1
+    for answer in (NS(must_ask=True), None, TimeoutError()):
+        assert run(vague(0.9), answer)["unclear"] == 0.9

@@ -1,0 +1,184 @@
+{
+ "cases": [
+  {
+   "id": "T01",
+   "kind": "typo",
+   "route": "ORDER_PLACE",
+   "question": "주뮨할깨여 바로 겨제 진행해주새요"
+  },
+  {
+   "id": "T02",
+   "kind": "typo",
+   "route": "ORDER_PLACE",
+   "question": "아까 시킨고 갯쑤 두갤루 늘려주세여"
+  },
+  {
+   "id": "T03",
+   "kind": "typo",
+   "route": "ORDER_PLACE",
+   "question": "방금 주믄넣은거 색깔 검정으루 밖꿔주세용"
+  },
+  {
+   "id": "T04",
+   "kind": "typo",
+   "route": "ORDER_PLACE",
+   "question": "이고 세게더 추가주뭄 할랭"
+  },
+  {
+   "id": "T05",
+   "kind": "typo",
+   "route": "ORDER_PLACE",
+   "question": "장바구니 담안는데 구메가 안눌려여 살수잇게 도와주새여"
+  },
+  {
+   "id": "T06",
+   "kind": "typo",
+   "route": "PRODUCT_INFO",
+   "question": "혼용율 어케대여 면 몇프론지 궁금해옇"
+  },
+  {
+   "id": "T07",
+   "kind": "typo",
+   "route": "PRODUCT_INFO",
+   "question": "싸이쥬 어캐대요 엠이랑 라지 실칙좀여"
+  },
+  {
+   "id": "T08",
+   "kind": "typo",
+   "route": "PRODUCT_INFO",
+   "question": "이고 쟤고 남안슴? 품졀임?"
+  },
+  {
+   "id": "T09",
+   "kind": "typo",
+   "route": "PRODUCT_INFO",
+   "question": "구송품 머머 들엇는지 알랴주셈"
+  },
+  {
+   "id": "T10",
+   "kind": "typo",
+   "route": "PRODUCT_INFO",
+   "question": "품직 갠춘함?? 보풀 마니 일어남미까"
+  },
+  {
+   "id": "T11",
+   "kind": "typo",
+   "route": "SHIPPING",
+   "question": "탁배비 올마임"
+  },
+  {
+   "id": "T12",
+   "kind": "typo",
+   "route": "SHIPPING",
+   "question": "송잗번호점 알려주쎄여 어디쯤인지 볼랴구"
+  },
+  {
+   "id": "T13",
+   "kind": "typo",
+   "route": "SHIPPING",
+   "question": "언재 도챡해여? 아직두 안왓는대"
+  },
+  {
+   "id": "T14",
+   "kind": "typo",
+   "route": "SHIPPING",
+   "question": "무뇨배송은 얼마이샹 사야댐"
+  },
+  {
+   "id": "T15",
+   "kind": "typo",
+   "route": "SHIPPING",
+   "question": "오늘 시키면 출거 언제대여 낼 바들수잇나"
+  },
+  {
+   "id": "T16",
+   "kind": "typo",
+   "route": "RETURN_REFUND",
+   "question": "돈 돌려밧는거 아직임? 환블처리 어디까지댓서여"
+  },
+  {
+   "id": "T17",
+   "kind": "typo",
+   "route": "RETURN_REFUND",
+   "question": "반풉하고시픈데 어케 신쳥해여"
+  },
+  {
+   "id": "T18",
+   "kind": "typo",
+   "route": "RETURN_REFUND",
+   "question": "교한 신청햇는뎅 수거기사님 언제오나영"
+  },
+  {
+   "id": "T19",
+   "kind": "typo",
+   "route": "RETURN_REFUND",
+   "question": "바든고 찌져져잇서여 새걸루 바꿔조여"
+  },
+  {
+   "id": "T20",
+   "kind": "typo",
+   "route": "RETURN_REFUND",
+   "question": "옷 안마자서 돌려보낼래여 돈 다시 너어주셈"
+  },
+  {
+   "id": "T21",
+   "kind": "vague",
+   "route": "",
+   "question": "저기여 잇자나여"
+  },
+  {
+   "id": "T22",
+   "kind": "vague",
+   "route": "",
+   "question": "아니 이게 대체 머에여"
+  },
+  {
+   "id": "T23",
+   "kind": "vague",
+   "route": "",
+   "question": "알려주신 방법 써봣는데 똑가틈"
+  },
+  {
+   "id": "T24",
+   "kind": "vague",
+   "route": "",
+   "question": "그건 언제쯤 가능할까요"
+  },
+  {
+   "id": "T25",
+   "kind": "vague",
+   "route": "",
+   "question": "ㅠㅠㅠ 어뜨캄"
+  },
+  {
+   "id": "T26",
+   "kind": "vague",
+   "route": "",
+   "question": "똑똑 누구 없나요"
+  },
+  {
+   "id": "T27",
+   "kind": "vague",
+   "route": "",
+   "question": "헐 대박 실화임"
+  },
+  {
+   "id": "T28",
+   "kind": "vague",
+   "route": "",
+   "question": "그걸루 해주새여"
+  },
+  {
+   "id": "T29",
+   "kind": "vague",
+   "route": "",
+   "question": "방금 보낸 거 확인 부탁드려요"
+  },
+  {
+   "id": "T30",
+   "kind": "vague",
+   "route": "",
+   "question": "왜 자꾸 안대는고야"
+  }
+ ]
+}

@@ -12,6 +12,7 @@
 2026-12-22  eple  답이 갈린 문의를 재판정하는 judge 추가
 2026-12-22  eple  LLM 5번 다수결 vote 추가
 2026-12-22  eple  되묻기 판단 선택(clarify) 추가
+2026-12-22  eple  되묻기 직전에 LLM이 다시 확인하게 연결
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from __future__ import annotations
 import os
 
 from cs_router.judge import make_judge_classifier
+from cs_router.recheck import make_recheck_classifier
 from cs_router.routers import Classifier, Examples, make_decision_classifier, make_llm_classifier, rule_classify
 from cs_router.vote import make_vote_classifier
 
@@ -68,6 +70,7 @@ def make_classifier(name: str, examples: Examples = (), detail: bool = False, cl
             make_llm_classifier(client, examples, detail, model=JUDGE_MODEL),
         )
     if clarify:
-        return make_decision_classifier(make_client(), examples, detail, ask_unclear=True)
+        client = make_client()
+        return make_recheck_classifier(make_decision_classifier(client, examples, detail, ask_unclear=True), client)
     make = {"llm": make_llm_classifier, "decision": make_decision_classifier}[name]
     return make(make_client(), examples, detail)
