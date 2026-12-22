@@ -235,3 +235,34 @@ def test_missing_order_number_is_asked_before_hand_off():
     assert out.get("action") != "ESCALATE" and out["needs_lookup"]
     out, _ = run({"order_id": "O-1001"}, "call", ("변경할 수 있어 상담원에게 연결해 드리겠습니다.", False, "처리"))
     assert out["action"] == "ESCALATE"
+
+
+def dialogs_script():
+    spec = importlib.util.spec_from_file_location("evaluate_dialogs", "scripts/evaluate_dialogs.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("action,want,result", [
+    ("HANDLE", "ANSWER", "맞음"), ("ESCALATE", "ANSWER", "틀림"),
+    ("CLARIFY", "ASK", "맞음"), ("HANDLE", "ASK", "맞음"), ("ESCALATE", "ASK", "틀림"),
+    ("ESCALATE", "ESCALATE", "맞음"), ("HANDLE", "ESCALATE", "보류"),
+    ("OUT_OF_SCOPE", "OUT_OF_SCOPE", "맞음"), ("HANDLE", "OUT_OF_SCOPE", "보류"), ("ESCALATE", "OUT_OF_SCOPE", "틀림"),
+])
+def test_handling_without_answer(action, want, result):
+    assert dialogs_script().grade_handling(action, want) == result
+
+
+def test_without_answer_uses_reference_as_history():
+    seen = []
+    def classify(state):
+        seen.append(state)
+        return {"route": "SHIPPING", "confidence": 0.9, "reason": ""}
+    turns = [{"text": "언제 와요?"}, {"expect": {"action": "ASK", "reference": "주문번호를 알려 주세요."}},
+             {"text": "O-1003이요"}, {"expect": {"action": "ANSWER", "reference": "24일 도착 예정입니다."}},
+             {"text": "더 빨리는요?"}, {"expect": {}}]
+    out = dialogs_script().run_without_answer({"conv_id": "T", "turns": turns}, classify, None)
+    assert "되물은 말: 주문번호를 알려 주세요." in seen[1]["question"]
+    assert "상담원: 24일 도착 예정입니다." in seen[2]["history"]
+    assert [s["handling"] for s in out["steps"]] == ["맞음", "맞음", ""]

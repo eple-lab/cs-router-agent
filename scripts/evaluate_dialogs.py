@@ -7,12 +7,14 @@
 4. 앞 차례의 답은 정답이 아니라 에이전트가 실제로 한 답을 쓴다.
 5. 매뉴얼 v2.0과 기대 행동이 다른 대화는 채점 전에 정한 목록(excluded)대로 뺀다.
 6. 허용한 주문은 그 대화의 고객이 말한 주문번호다. 결과는 outputs/에 저장한다.
+7. --no-answer면 답변 모델을 부르지 않고 유형과 처리만 본다. 앞 차례의 답은 정답 예시로 채운다. 답변 단계에서 정해질 수 있는 처리는 맞고 틀림을 정하지 않고 "보류"로 센다.
 
 근거: docs/02-admin-lookup-plan.md 4절
 
 이력
 2026-12-22  eple  처음 작성 — 대화 채점
 2026-12-22  eple  새 평가 대화(--set new)와 여러 표현 허용 추가
+2026-12-22  eple  답변 없이 유형과 처리만 보는 --no-answer 추가
 """
 
 import argparse
@@ -76,12 +78,61 @@ def grade(state: dict, want: dict) -> list[str]:
     return problems
 
 
+def grade_handling(action: str, want: str) -> str:
+    """답변을 쓰기 전의 처리만 보고 맞음, 틀림, 보류를 정한다.
+
+    이관과 범위 밖은 조회한 뒤 답변 단계에서도 정해지므로, HANDLE이면 아직 알 수 없다.
+    """
+    if want in ("ESCALATE", "OUT_OF_SCOPE") and action == "HANDLE":
+        return "보류"
+    right = {"ASK": ("HANDLE", "CLARIFY"), "ANSWER": ("HANDLE",), "CONFIRM": ("HANDLE",)}.get(want, (want,))
+    return "맞음" if action in right else "틀림"
+
+
+def run_without_answer(case: dict, classify, admin) -> dict:
+    """대화 하나를 답변 없이 돌린다. 앞 차례의 답 자리에는 정답 예시를 넣는다."""
+    expect: dict = {}
+
+    def stand_in(state: dict) -> dict:
+        return {"message": expect.get("reference", ""), "needs_lookup": expect.get("action") == "ASK"}
+
+    talk, steps = Conversation(build_agent(classify, stand_in), admin), []
+    for customer, agent_turn in zip(case["turns"][::2], case["turns"][1::2]):
+        expect = agent_turn["expect"]
+        state = talk.say(customer["text"])
+        want = expect.get("action", "")
+        steps.append({"customer": customer["text"], "route": state["route"], "action": state["action"], "want": want,
+                      "confidence": state["confidence"], "reason": state["reason"],
+                      "handling": grade_handling(state["action"], want) if want else ""})
+    return {"id": case["conv_id"], "route": case.get("route", ""), "steps": steps}
+
+
+def report_without_answer(rows: list[dict], name: str) -> None:
+    """유형과 처리 결과를 저장하고 출력한다."""
+    Path("outputs").mkdir(exist_ok=True)
+    Path(f"outputs/dialogs-{name}-route.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+    steps = [s for r in rows for s in r["steps"]]
+    known = [r for r in rows if r["route"]]
+    print(f"답변 없이 {len(rows)}개 대화, {len(steps)}차례 (분류 실패 {sum('호출 실패' in s['reason'] for s in steps)}건)")
+    if known:
+        print(f"첫 문의의 유형 {sum(r['steps'][0]['route'] == r['route'] for r in known)}/{len(known)}")
+    if any(s["handling"] for s in steps):
+        print("처리 " + ", ".join(f"{k} {sum(s['handling'] == k for s in steps)}" for k in ("맞음", "틀림", "보류")))
+    for r in rows:
+        for n, s in enumerate(r["steps"], 1):
+            wrong_route = n == 1 and r["route"] and s["route"] != r["route"]
+            if wrong_route or s["handling"] == "틀림" or not s["want"]:
+                print(f"{r['id']} {n} {s['customer']}\n  -> {s['route']}/{s['action']} {s['confidence']:.2f}"
+                      + (f"  정답 유형 {r['route']}" if wrong_route else "") + (f"  처리 {s['want']} 기대" if s["handling"] == "틀림" else ""))
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     parser.add_argument("--final", action="store_true", help="평가용을 채점한다. 한 번만 연다")
     parser.add_argument("--set", choices=["golden", "new", "action", "cost"], default="golden")
     parser.add_argument("--only", default="", help="조정용 중 일부만. 예: C-001,C-005")
+    parser.add_argument("--no-answer", action="store_true", help="답변 모델을 부르지 않고 유형과 처리만 본다")
     args = parser.parse_args()
     if args.set != "golden" and not args.final:
         raise SystemExit("새 대화는 코드를 고정한 뒤 한 번만 엽니다. 정말 마지막이면 --final을 붙여 주세요.")
@@ -102,10 +153,19 @@ def main() -> None:
         talks = [{"conv_id": c["conv_id"], "title": "", "pattern": "", "turns": [
             t for text in c["turns"] for t in ({"role": "customer", "text": text}, {"role": "agent", "expect": {}})]} for c in cases]
 
-    data, client = load_admin(), make_client()
-    manual = Path("data/policy_modumall.md").read_text(encoding="utf-8-sig")
+    data = load_admin()
     examples = pick_examples("similar", load_labeled(), load_hard())
-    agent = build_agent(make_classifier("decision", examples, detail=True, clarify=True), make_lookup_answer(client, manual))
+    classify = make_classifier("decision", examples, detail=True, clarify=True)
+    if args.no_answer:
+        def only_route(case: dict) -> dict:
+            said = " ".join(t["text"] for t in case["turns"] if t["role"] == "customer")
+            return run_without_answer(case, classify, Admin(data, re.findall(r"O-\d{4}", said)))
+
+        with ThreadPoolExecutor(8) as pool:
+            report_without_answer(list(pool.map(only_route, talks)), name)
+        return
+    manual = Path("data/policy_modumall.md").read_text(encoding="utf-8-sig")
+    agent = build_agent(classify, make_lookup_answer(make_client(), manual))
 
     def run(case: dict) -> dict:
         said = " ".join(t["text"] for t in case["turns"] if t["role"] == "customer")

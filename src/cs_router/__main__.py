@@ -5,6 +5,7 @@
 2. 기본 라우터는 Decisions API + 비슷한 예시 + 세부 기준이다. 애매하면 확신도가 내려가 이관된다.
 3. 유형, 처리, 확신도, 답변을 출력한다. --chat이면 되물은 뒤 답을 이어받는다.
 4. 어드민 데이터가 있으면 조회해 답한다. --orders로 이 고객의 주문번호를 준다. 없으면 주문은 조회하지 못한다.
+5. --no-answer면 답변 모델을 부르지 않고 유형과 처리까지만 본다. 처리 기준은 답변할 때와 같다.
 
 근거: docs/decisions/0003-router-choice.md
 
@@ -12,6 +13,7 @@
 2026-12-22  eple  처음 작성 — 명령줄 실행
 2026-12-22  eple  되묻기와 대화 모드(--chat) 추가
 2026-12-22  eple  어드민 조회(--orders) 추가
+2026-12-22  eple  --no-answer도 어드민 데이터를 보고 처리를 정하게 고침
 """
 
 import argparse
@@ -51,12 +53,18 @@ def main() -> None:
         parser.error("문의를 적거나 --chat을 붙여 주세요.")
 
     answer = admin = None
-    if not args.no_answer:
+    orders = [o.strip() for o in args.orders.split(",") if o.strip()]
+    if args.no_answer:
+        try:
+            admin = Admin(load_admin(), orders)  # 있으면 애매한 문의의 처리가 답변할 때와 같아진다
+        except ValueError:
+            pass  # 데이터 없이도 분류는 해 볼 수 있다
+    else:
         manual = Path("data/policy_modumall.md")
         if not manual.exists():
             raise SystemExit("매뉴얼이 없습니다. 먼저 uv run python scripts/download_data.py 를 실행해 주세요.")
         try:
-            admin = Admin(load_admin(), [o.strip() for o in args.orders.split(",") if o.strip()])
+            admin = Admin(load_admin(), orders)
         except ValueError as error:
             raise SystemExit(f"{error} 먼저 uv run python scripts/download_data.py 를 실행해 주세요.")
         answer = make_lookup_answer(make_client(), manual.read_text(encoding="utf-8-sig"))

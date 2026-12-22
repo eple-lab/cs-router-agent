@@ -32,6 +32,13 @@ uv run python -m cs_router --chat
 uv run python -m cs_router --chat --orders O-1001,O-1002
 ```
 
+답변에 드는 토큰을 아끼려면 `--no-answer`를 붙입니다. 답변 모델을 부르지 않고 유형과 처리까지만 봅니다. 대화 채점에도 쓸 수 있습니다.
+
+```powershell
+uv run python -m cs_router --chat --no-answer
+uv run python scripts/evaluate_dialogs.py --no-answer
+```
+
 ## 채점과 테스트
 
 ```powershell
