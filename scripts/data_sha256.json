@@ -2,5 +2,7 @@
   "customer_inquiries.csv": "786d4c0d13643880ba1aecfd6aaf87a8409185f004182ab4d28ff9f3fea2d83c",
   "routing_answers.csv": "243ce4b7fe468cfb63e86ab2cf2659890b0e88bca195e7a8f10873a6fbed8432",
   "hard_cases.csv": "395287d66085eca434a719029d1adc759f58f139121f9bdd97600d3ba9c02bb7",
-  "policy_modumall.md": "0b7c3dff5148ed030033831fb4e243607231e9f822ead8247ba1e5a2e2d1074e"
+  "policy_modumall.md": "0b7c3dff5148ed030033831fb4e243607231e9f822ead8247ba1e5a2e2d1074e",
+  "mockdata_modumall.json": "e0a0cfaabe52340997b9acd70d45d6103ee21a5bbaaff612008ae1c6e956ee93",
+  "answer_goldenset_multiturn.json": "9fb75168eb426193056c6fec189cba9f97f24c36119836c9cbf5da87f4a66c01"
 }
