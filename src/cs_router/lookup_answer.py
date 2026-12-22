@@ -2,10 +2,10 @@
 
 하는 일
 1. 모델이 조회 도구를 고르고, 코드가 실행해 결과를 돌려준다. 한 답변에 최대 3번이다.
-2. 매뉴얼, 조회 결과, 대화에 없는 숫자가 답변에 있으면 보내지 않고 상담원에게 넘긴다.
+2. 자료에 없는 숫자나 할 수 없는 처리를 약속하는 말이 있으면 한 번 다시 쓰게 하고, 그래도 있으면 보내지 않고 상담원에게 넘긴다.
 3. 반품 처리 기간을 넘긴 건은 현재 상태를 알리고 상담원에게 넘긴다.
 4. 다른 사이트에서 산 주문이면 그쪽 고객센터를 안내하고 범위 밖으로 처리한다.
-5. 조회만 한다. 접수, 변경, 환불은 하지 않는다.
+5. 조회만 한다. 고객이 접수, 변경, 환불 같은 처리를 원하면 상담원에게 넘긴다.
 6. 숫자가 자료에 있는지만 본다. 숫자를 맞는 뜻으로 썼는지는 확인하지 못한다.
 
 근거: docs/02-admin-lookup-plan.md
@@ -13,6 +13,7 @@
 이력
 2026-12-22  eple  처음 작성 — 조회 도구를 쓰는 답변
 2026-12-22  eple  다른 사이트 주문 처리, 접수된 반품 안내 추가
+2026-12-22  eple  할 수 없는 처리를 약속하는 말 검사, 처리 요청은 상담원 이관
 """
 
 from __future__ import annotations
@@ -32,7 +33,17 @@ log = logging.getLogger(__name__)
 MAX_LOOKUPS = 3
 CHAPTERS = [str(n) for n in range(9)]  # 조회하고 나면 다른 유형의 장도 필요하다. 예: 변경 불가 -> 반품 안내
 ASKS_ID = re.compile(r"(상품명|주문번호)[^.?!]{0,25}(알려|말씀|적어|입력)")
+# 이 에이전트가 직접 처리해 줄 것처럼 말하는 표현. 같은 문장에 상담원이 있으면 괜찮다
+PROMISE = re.compile(
+    r"(변경|취소|접수|교환|반품|환불|주문|구매|추가|전환|발송|신청)(으로|을|를|은|는|도|에)?\s*(진행|처리|접수|변경|전환|신청)?(을|를|에)?\s*"
+    r"(해\s?드리겠|해\s?드릴|해\s?드렸|도와\s?드리겠|도와\s?드릴|하시겠|할까요|했습니다|동의하)"
+    r"|(옵션|색상|사이즈)[^.?!]{0,12}재고[^.?!]{0,8}확인해\s?드리"
+)
 UNGROUNDED_MESSAGE = "정확한 값을 다시 확인해야 해서 상담원에게 연결해 드리겠습니다."
+ACTION_MESSAGE = "요청하신 처리는 상담원이 도와드려야 합니다. 상담원에게 연결해 드리겠습니다."
+REWRITE = """방금 답변에 자료에 없는 숫자가 있거나, 네가 할 수 없는 처리를 해 주겠다는 말이 있다. 고쳐서 다시 쓴다.
+- 자료에 없는 숫자는 빼고 자료의 표기를 그대로 쓴다.
+- 변경, 취소, 접수, 교환, 환불, 주문을 해 주겠다거나 진행하겠냐고 묻는 말은 뺀다. 필요하면 상담원에게 연결해 드리겠다고 쓴다."""
 
 LOOKUP_GUIDE = """너는 온라인 쇼핑몰 '모두몰'의 상담원이다. 아래 매뉴얼과 조회 도구의 결과만 근거로 고객에게 답한다.
 
@@ -59,7 +70,12 @@ LOOKUP_GUIDE = """너는 온라인 쇼핑몰 '모두몰'의 상담원이다. 아
 - 하자나 오배송이라고 하면 접수할 수 있다고 안내하고, 하자 여부는 입고 후 검품에서 정해진다고 알린다.
 - 검품 전에는 배송비를 누가 내는지 단정하지 않는다. 모든 반품 건에 같은 절차라고 설명한다.
 - over_sla가 true면 사과하고, 현재 단계와 지난 영업일 수를 알린 뒤 상담원에게 연결하겠다고 답한다.
-- 접수, 변경, 환불을 했다고 말하지 않는다. 너는 조회와 안내만 할 수 있다. 처리가 필요하면 고객의 동의를 묻거나 절차를 안내한다.
+- 너는 조회와 안내만 할 수 있다. 변경, 취소, 접수, 환불, 재입고 알림 신청을 직접 해 주겠다거나 했다고 말하지 않는다.
+- 고객이 그런 처리를 해 달라고 했고 매뉴얼에서 가능하면, 확인한 내용을 알리고 상담원에게 연결해 드리겠다고 답한다(needs_action). 가능한지만 물었으면 답하고, 원하면 상담원에게 연결해 드린다고 덧붙인다.
+- 처리할 수 없는 요청이면 이유와 대안만 알리고 연결하지 않는다.
+- 주문은 고객이 사이트나 앱에서 직접 한다고 안내한다.
+- 색상이나 사이즈별 재고는 볼 수 없다. 확인해 주겠다고 하지 않는다.
+- 매뉴얼에 안 된다고 적혀 있지 않은 것을 안 된다고 단정하지 않는다. 상담원 확인이 필요하다고 알린다.
 - 매뉴얼과 조회 결과에 없는 내용은 만들지 않는다. 금액은 100,000원처럼 숫자로 쓴다.
 - 존댓말로 1~4문장만 쓴다. 도구 이름이나 true 같은 내부 표현은 쓰지 않는다.
 
@@ -72,11 +88,19 @@ class LookupDraft(BaseModel):
     message: str = Field(description="고객에게 보낼 1~4문장")
     needs_info: bool = Field(description="상품명, 주문번호, 개봉 여부를 몰라서 고객이 물은 값이나 가능 여부를 아직 다 알려 주지 못했는가. 공통 값만 알려 주고 나머지를 물었으면 true. 물은 것에 답했고 동의, 옵션 선택, 접수에 필요한 정보만 더 물었으면 false")
 
+    needs_action: bool = Field(description="고객이 변경, 취소, 접수, 환불, 신청 같은 처리를 해 달라고 했고 가능해서 상담원이 이어받아야 하는가. 정보만 물었거나 처리할 수 없으면 false")
 
-def numbers(text: str) -> set[int]:
-    """글에 있는 숫자를 모은다. 2,500은 2500, 10만은 100000으로 읽는다."""
+
+def promises(message: str) -> bool:
+    """할 수 없는 처리를 약속하는 문장이 있는가."""
+    return any(PROMISE.search(s) and "상담원" not in s for s in re.split(r"(?<=[.?!])\s+", message))
+
+
+def numbers(text: str) -> set[float]:
+    """글에 있는 숫자를 모은다. 2,500은 2500, 10만은 100000, 92.5는 92.5로 읽는다."""
     text = re.sub(r"(?<=\d),(?=\d{3})", "", text)
-    return {int(n) * (10_000 if man else 1) for n, man in re.findall(r"(\d+)\s*(만)?", text)}
+    found = re.findall(r"((?<![\d.])\d+\.\d+(?!\.?\d)|\d+)\s*(만)?", text)
+    return {float(n) * (10_000 if man else 1) for n, man in found}
 
 
 def make_lookup_answer(client, manual: str, model: str = ANSWER_MODEL):
@@ -122,6 +146,17 @@ def make_lookup_answer(client, manual: str, model: str = ANSWER_MODEL):
         asks_id = not found and ASKS_ID.search(draft.message) is not None  # 모델의 표시가 빠져도 되물은 것으로 본다
         out = {"message": draft.message, "needs_lookup": draft.needs_info or asks_id, "lookups": lookups, "found": bool(found)}
         known = numbers(f"{book}\n{admin.today}\n{talk}\n{json.dumps([x['result'] for x in lookups], ensure_ascii=False)}")
+        if (numbers(draft.message) - known) or promises(draft.message):
+            again = client.responses.parse(
+                model=model, input=[*messages, {"role": "assistant", "content": draft.message}, {"role": "system", "content": REWRITE}],
+                tools=TOOLS, tool_choice="none", text_format=LookupDraft,
+            ).output_parsed
+            if again is not None:
+                draft = again
+                out.update(message=draft.message, needs_lookup=draft.needs_info, rewritten=True)
+        if promises(draft.message):
+            log.warning("할 수 없는 처리를 약속하는 답변을 막음")
+            return {**out, "action": "ESCALATE", "message": ACTION_MESSAGE, "needs_lookup": False, "needs_action": True}
         if unknown := numbers(draft.message) - known:
             log.warning("근거 없는 숫자 %d개", len(unknown))
             return {**out, "action": "ESCALATE", "message": UNGROUNDED_MESSAGE, "needs_lookup": False,
@@ -130,6 +165,8 @@ def make_lookup_answer(client, manual: str, model: str = ANSWER_MODEL):
             return {**out, "action": "OUT_OF_SCOPE", "needs_lookup": False}
         if any(r.get("over_sla") for r in found):
             return {**out, "action": "ESCALATE", "needs_lookup": False}
+        if draft.needs_action:
+            return {**out, "action": "ESCALATE", "needs_lookup": False, "needs_action": True}
         return out
 
     return answer

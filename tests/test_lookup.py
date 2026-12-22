@@ -42,7 +42,7 @@ def model(*steps):
         step = left.pop(0) if len(left) > 1 else left[0]
         if step == "call":
             return NS(output=[NS(type="function_call", name="get_order_status", arguments="{}", call_id="1")], output_parsed=None)
-        return NS(output=[], output_parsed=NS(message=step[0], needs_info=step[1]))
+        return NS(output=[], output_parsed=NS(message=step[0], needs_info=step[1], needs_action=len(step) > 2))
     return NS(responses=NS(parse=parse)), sent
 
 
@@ -53,6 +53,7 @@ def run(result, *steps, **state):
 
 def test_numbers():
     assert numbers("100,000원, 10만 원, 8월 24일") == {100000, 8, 24}
+    assert numbers("92.5%입니다. 2026.08.24") == {92.5, 2026, 8, 24}
     assert numbers("없음") == set()
 
 
@@ -157,3 +158,32 @@ def test_product_name_alone_keeps_the_last_route():
 def test_external_order_is_out_of_scope():
     out, _ = run({"is_external_channel": True}, "call", ("주문하신 사이트의 고객센터로 문의해 주세요.", False))
     assert out["action"] == "OUT_OF_SCOPE" and "사이트" in out["message"]
+
+
+@pytest.mark.parametrize("text,bad", [
+    ("추가를 원하시면 변경 진행에 동의하시는지 알려 주세요.", True),
+    ("이 조건으로 주문을 진행하시겠습니까?", True),
+    ("원하시는 색상이 있으면 옵션 재고를 확인해 드리겠습니다.", True),
+    ("반품 접수를 도와드리겠습니다.", True),
+    ("변경해 드렸습니다.", True),
+    ("변경을 원하시면 상담원에게 연결해 드리겠습니다.", False),
+    ("주문번호를 알려주시면 확인해 드리겠습니다.", False),
+    ("송장 출력 전이라 변경이 가능합니다.", False),
+    ("8월 11일에 반품을 신청하셨고 현재 승인 단계입니다.", False),
+])
+def test_promises(text, bad):
+    from cs_router.lookup_answer import promises
+    assert promises(text) is bad
+
+
+def test_promise_is_rewritten_once_then_blocked():
+    promise, clean = ("변경해 드리겠습니다.", False), ("송장 출력 전이라 변경할 수 있습니다.", False)
+    out, sent = run({"a": 1}, "call", promise, clean)
+    assert out["message"] == clean[0] and "action" not in out and len(sent) == 3 and sent[-1]["tool_choice"] == "none"
+    out, sent = run({"a": 1}, "call", promise, promise)
+    assert out["action"] == "ESCALATE" and "상담원" in out["message"] and "변경해" not in out["message"] and len(sent) == 3
+
+
+def test_action_request_goes_to_agent_with_the_facts():
+    out, _ = run({"a": 1}, "call", ("변경할 수 있어 상담원에게 연결해 드리겠습니다.", False, "처리"))
+    assert out["action"] == "ESCALATE" and out["needs_action"] and "변경할 수" in out["message"]

@@ -81,6 +81,8 @@ class RouterState(TypedDict, total=False):
     lookups: list
     found: bool
     ungrounded: list
+    needs_action: bool  # 상담원이 이어서 처리해야 하는가
+    rewritten: bool
 
 
 def check_question(question: object) -> str:
