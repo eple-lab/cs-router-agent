@@ -3,7 +3,7 @@
 ## 무엇을 먼저 읽나
 - **처음 보는 사람:** [아키텍처](03-architecture.md) → [평가 정리](06-evaluation.md) → [결정 기록](decisions/README.md)
 - **직접 돌려 볼 사람:** [프로그램 목록](05-programs.md) → [토큰 사용량](08-token-usage.md)
-- **이어서 만들 사람:** [열린 질문](09-open-questions.md) → [어드민 조회 계획](02-admin-lookup-plan.md)
+- **이어서 만들 사람:** [이어받기 노트](handoff.md) → [열린 질문](09-open-questions.md)
 
 ## 목차
 
@@ -18,7 +18,8 @@
 | [06 평가 정리](06-evaluation.md) | 모든 점수와 읽을 때 주의할 점 |
 | [07 보안](07-security.md) | 위험, 막는 방법, 한계 |
 | [08 토큰 사용량](08-token-usage.md) | 어디에 많이 쓰고 어떻게 줄이나 |
-| [09 열린 질문](09-open-questions.md) | 정할 것과 이어서 할 일 |
+| [09 열린 질문](09-open-questions.md) | 정할 것과 알고 있는 문제 |
+| [이어받기 노트](handoff.md) | 지금 상태, 다음에 할 일, 걸리기 쉬운 것 |
 | [작업 일지](worklog.md) | 요청, 한 일, 배운 것 |
 | [결정 기록](decisions/README.md) | 배경, 선택지, 근거 |
 
