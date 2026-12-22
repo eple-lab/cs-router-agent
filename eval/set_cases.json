@@ -1,0 +1,15 @@
+{
+ "note": "세트 상품 기준을 시험하는 문의. 기대 유형은 돌리기 전에 매뉴얼 1.1의 이유(지금 사려는 것 / 구성을 알고 싶은 것)로 정했다. manual은 매뉴얼 1.1의 예시, new는 새로 쓴 문의다.",
+ "cases": [
+  {"id": "S-01", "kind": "manual", "question": "이 목걸이에 달린 펜던트만 따로 살 순 없어요?", "route": "ORDER_PLACE"},
+  {"id": "S-02", "kind": "manual", "question": "이 스킨이랑 로션은 꼭 같이 세트로만 살 수 있나요?", "route": "PRODUCT_INFO"},
+  {"id": "S-03", "kind": "new", "question": "커플 머그잔 중에 파란색 한 개만 살게요, 되죠?", "route": "ORDER_PLACE"},
+  {"id": "S-04", "kind": "new", "question": "귀걸이 한 짝을 잃어버렸는데 한 짝만 구매할 수 있을까요?", "route": "ORDER_PLACE"},
+  {"id": "S-05", "kind": "new", "question": "잠옷 상의만 필요한데 그것만 주문돼요?", "route": "ORDER_PLACE"},
+  {"id": "S-06", "kind": "new", "question": "선물 상자에서 핸드크림만 빼서 사고 싶어요.", "route": "ORDER_PLACE"},
+  {"id": "S-07", "kind": "new", "question": "이 파우치는 다른 구성이랑 묶여서만 나오는 제품이에요?", "route": "PRODUCT_INFO"},
+  {"id": "S-08", "kind": "new", "question": "립밤 3종은 한 묶음으로만 취급하시나요?", "route": "PRODUCT_INFO"},
+  {"id": "S-09", "kind": "new", "question": "양말 5켤레 묶음에 색이 어떻게 섞여 있어요?", "route": "PRODUCT_INFO"},
+  {"id": "S-10", "kind": "new", "question": "세트에 들어가는 구성이 사진이랑 똑같은가요?", "route": "PRODUCT_INFO"}
+ ]
+}
