@@ -13,8 +13,8 @@
 | F-07 | 최근 대화 4번 기억 | `conversation.py` | `test_lookup.py` | 완료 |
 | F-08 | 자료에 없는 숫자 막기 | `lookup_answer.py` | `test_lookup.py` | 완료 |
 | F-09 | 할 수 없는 처리를 약속하지 않기 | `lookup_answer.py` | `test_lookup.py` | 완료 |
-| F-10 | 반품을 안내하면서 배송비를 빠뜨리면 한 번 다시 쓰기 | `lookup_answer.py` | `test_lookup.py` | **확인 전** |
-| F-11 | 조회로 답할 수 있으면 넘기지 않기 | `graph.py` | `test_lookup.py` | **확인 전** |
+| F-10 | 반품을 안내하면서 배송비를 빠뜨리면 한 번 다시 쓰기 | `lookup_answer.py` | `test_lookup.py` | **기준 미달** (비용을 빠뜨린 답 5건) |
+| F-11 | 조회로 답할 수 있으면 넘기지 않기 | `graph.py` | `test_lookup.py` | 완료 (24차례에서 1건 넘김) |
 | F-12 | 답변 없이 유형과 처리만 보기 | `__main__.py`, `evaluate_dialogs.py` | `test_lookup.py` | **확인 전** (실제 모델로 돌리지 못함) |
 | F-13 | 블라인드 문의 예측 파일 만들기 | `submission.py`, `predict.py` | `test_submission.py` | 완료 |
 | F-14 | 답변과 정답을 엑셀로 비교 | `export_review.py`, `export_dialogs.py` | 없음 | 만듦 (확인 기준 없음) |
