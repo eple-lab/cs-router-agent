@@ -20,7 +20,7 @@ import pytest
 from cs_router.conversation import MAX_HISTORY, Conversation
 from cs_router.graph import build_agent
 from cs_router.fees import missing_costs, return_costs
-from cs_router.lookup_answer import MAX_LOOKUPS, costs_of, make_lookup_answer, numbers
+from cs_router.lookup_answer import MAX_LOOKUPS, costs_of, make_lookup_answer, numbers, policy_for_check
 
 MANUAL = "# 매뉴얼\n" + "\n".join(f"## {n}. 제목\n배송비 2,500원" for n in range(9))
 
@@ -282,6 +282,20 @@ def test_code_looks_up_the_policy_the_model_skipped():
     assert "5,000원" in out["message"] and len(out["lookups"]) == 1  # 모델의 조회 기록에는 넣지 않는다
     sent.clear()
     assert "5,000원" not in run_with({"order_id": "O-1009", "is_external_channel": True})["message"]
+
+
+@pytest.mark.parametrize("found,reason,asked,has_costs", [
+    ([{"product_id": "P1"}], "fault", {"order_id": None, "product": "P1"}, True),
+    ([{"product_id": "P1"}, {"order_id": "O-1", "items": []}], "change", {"order_id": "O-1", "product": None}, True),  # 주문이 먼저
+    ([], "fault", None, True),  # 상품도 모르면 매뉴얼의 공통 금액
+    ([], "unknown", None, False),
+    ([{"order_id": "O-1009", "is_external_channel": True}], "fault", None, False),
+])
+def test_policy_for_check(found, reason, asked, has_costs):
+    calls = []
+    admin = NS(call=lambda name, args: calls.append(args) or FAULT_COSTS)
+    assert bool(policy_for_check(admin, found, reason).get("return_costs")) == has_costs
+    assert calls == ([asked] if asked else [])
 
 
 def test_costs_are_found_inside_an_order():

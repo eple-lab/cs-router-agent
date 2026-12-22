@@ -17,6 +17,7 @@
 2026-12-22  eple  할 수 없는 처리를 약속하는 말 검사, 처리 요청은 상담원 이관
 2026-12-22  eple  반품·교환 안내에 배송비가 빠지면 다시 쓰기
 2026-12-23  eple  배송비라는 말이 아니라 필요한 금액과 조건이 있는지 보고, 끝까지 빠지면 코드가 붙임
+2026-12-23  eple  주문번호 없이 상품이나 사유만으로 물어도 비용을 검사
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ from pydantic import BaseModel, Field
 
 from cs_router.admin import TOOLS, Admin
 from cs_router.answer import ANSWER_MODEL, split_chapters
-from cs_router.fees import missing_costs
+from cs_router.fees import missing_costs, return_costs
 from cs_router.routers import wrap_inquiry
 
 log = logging.getLogger(__name__)
@@ -131,6 +132,20 @@ def costs_of(found: list[dict]) -> tuple[dict | None, bool | None]:
     return None, None
 
 
+def policy_for_check(admin: Admin, found: list[dict], reason: str) -> dict:
+    """검사에 쓸 반품 정책. 주문, 상품, 매뉴얼의 공통 금액 순서로 찾는다."""
+    if any(r.get("is_external_channel") for r in found):
+        return {}  # 다른 사이트 주문은 비용을 안내하지 않는다
+    if any("return_costs" in r and r["return_costs"] is None for r in found):
+        return {}  # 이미 조회했고, 주문 제작처럼 반품할 수 없는 상품이다
+    for key, name in (("order_id", "order_id"), ("product_id", "product")):
+        value = next((r[key] for r in reversed(found) if r.get(key)), None)
+        if value:
+            return admin.call("get_return_policy", {"order_id": None, "product": None, name: value})
+    # 무엇을 샀는지 모르는 질문이다. 사유라도 알 때만 공통 금액을 요구한다
+    return {"return_costs": return_costs()} if reason in ("change", "fault") else {}
+
+
 def says_date(message: str, day: str | None) -> bool:
     """2026-08-31 같은 날짜를 8월 31일이나 08-31로도 말했는지 본다."""
     if not day:
@@ -184,10 +199,9 @@ def make_lookup_answer(client, manual: str, model: str = ANSWER_MODEL):
         known = numbers(f"{book}\n{admin.today}\n{talk}\n{json.dumps([x['result'] for x in lookups], ensure_ascii=False)}")
         costs, allowed = costs_of(found)
         facts = list(found)
-        order_id = next((r["order_id"] for r in reversed(found) if r.get("order_id") and not r.get("is_external_channel")), None)
-        if costs is None and order_id and getattr(draft, "return_reason", "none") != "none":
+        if costs is None and getattr(draft, "return_reason", "none") != "none":
             # 모델이 반품 정책을 조회하지 않고 반품을 안내했다. 검사할 값은 코드가 직접 조회한다
-            policy = admin.call("get_return_policy", {"order_id": order_id, "product": None})
+            policy = policy_for_check(admin, found, draft.return_reason)
             costs, allowed = costs_of([policy])
             facts.append(policy)
             known |= numbers(json.dumps(policy, ensure_ascii=False))
