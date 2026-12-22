@@ -30,7 +30,8 @@ def main() -> None:
     parser.add_argument("--router", choices=ROUTER_NAMES, required=True)
     parser.add_argument("--examples", choices=["none", "fewshot", "similar"], default="none")
     parser.add_argument("--detail", action="store_true", help="세부 기준을 넣는다")
-    parser.add_argument("--clarify", action="store_true", help="되묻기 전 재확인을 붙인다 (decision만)")
+    parser.add_argument("--clarify", action="store_true", help="되묻기 전 재확인을 붙인다 (decision, llm)")
+    parser.add_argument("--before", action="store_true", help="매뉴얼에 맞춰 바꾸기 전의 세부 기준을 쓴다")
     parser.add_argument("--intent", action="store_true", help="용건이 두 개면 첫 용건으로 분류한다 (--clarify와 함께)")
     parser.add_argument("--use-holdout", action="store_true", help="holdout 채점 뒤에만: 정답 문의를 모두 예시 후보로 쓴다")
     parser.add_argument("--workers", type=int, default=8, help="동시에 분류할 문의 수")
@@ -38,11 +39,11 @@ def main() -> None:
 
     examples = pick_examples(args.examples, load_labeled(), load_hard(), args.use_holdout)
     blind = load_blind()
-    result = classify_many(make_classifier(args.router, examples, args.detail, args.clarify, args.intent), blind["question"], workers=args.workers)
+    result = classify_many(make_classifier(args.router, examples, args.detail, args.clarify, args.intent, args.before), blind["question"], workers=args.workers)
     failed = blind.loc[result["pred"].isna().to_numpy(), "id"].tolist()
     if failed:
         raise SystemExit(f"분류에 실패한 문의가 {len(failed)}건 있어 파일을 만들지 않았습니다: {', '.join(map(str, failed[:10]))}")
-    name = f"{args.router}-{args.examples}{'-detail' if args.detail else ''}{'-clarify' if args.clarify else ''}{'-intent' if args.intent else ''}{'-all' if args.use_holdout else ''}"
+    name = f"{args.router}-{args.examples}{'-detail' if args.detail else ''}{'-clarify' if args.clarify else ''}{'-intent' if args.intent else ''}{'-before' if args.before else ''}{'-all' if args.use_holdout else ''}"
     path = f"outputs/submission-{name}.csv"
     pred = pd.DataFrame({"id": blind["id"].to_numpy(), "route": result["pred"]})
     write_submission(pred, blind, path)

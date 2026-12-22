@@ -12,6 +12,7 @@
 2026-12-22  eple  처음 작성 — 오타 문의를 되묻지 않게 다시 확인
 2026-12-22  eple  호출 실패를 reason에 남김
 2026-12-23  eple  첫 용건(focus)만 다시 확인할 수 있게 함
+2026-12-23  eple  세부 기준을 바꿔 쓸 수 있게 함
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from cs_router.routers import (
 
 log = logging.getLogger(__name__)
 
-RECHECK_GUIDE = f"""{ROUTE_GUIDE}{DETAIL_GUIDE}
+RECHECK_RULES = f"""
 [되물어야 하는지 판단]
 {UNCLEAR_GUIDE}
 [읽는 순서]
@@ -36,6 +37,8 @@ RECHECK_GUIDE = f"""{ROUTE_GUIDE}{DETAIL_GUIDE}
 3. 되묻지 않아도 되면 유형을 고른다.
 """
 
+RECHECK_GUIDE = ROUTE_GUIDE + DETAIL_GUIDE + RECHECK_RULES
+
 
 class Recheck(RouteDecision):
     corrected: str = Field(description="오타를 고쳐 읽은 문장")
@@ -43,8 +46,9 @@ class Recheck(RouteDecision):
 
 
 def make_recheck_classifier(first: Classifier, client, model: str = LLM_MODEL,
-                            clarify_threshold: float = CLARIFY_THRESHOLD) -> Classifier:
+                            clarify_threshold: float = CLARIFY_THRESHOLD, detail: str = DETAIL_GUIDE) -> Classifier:
     """첫째 라우터 뒤에 확인 단계를 붙인다. 되묻기 직전에만 모델을 한 번 더 부른다."""
+    guide = ROUTE_GUIDE + detail + RECHECK_RULES
 
     def classify(state: dict) -> dict:
         result = first(state)
@@ -53,7 +57,7 @@ def make_recheck_classifier(first: Classifier, client, model: str = LLM_MODEL,
         try:
             seen = client.responses.parse(
                 model=model,
-                input=[{"role": "system", "content": RECHECK_GUIDE + (FOCUS_GUIDE if state.get("focus") else "")},
+                input=[{"role": "system", "content": guide + (FOCUS_GUIDE if state.get("focus") else "")},
                        {"role": "user", "content": inquiry_input(state)}],
                 text_format=Recheck,
             ).output_parsed

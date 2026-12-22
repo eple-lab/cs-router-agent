@@ -29,7 +29,8 @@ def main() -> None:
     parser.add_argument("--split", choices=["dev", "hard", "holdout"], default="dev")
     parser.add_argument("--examples", choices=["none", "fewshot", "similar"], default="none")
     parser.add_argument("--detail", action="store_true", help="세부 기준을 넣는다")
-    parser.add_argument("--clarify", action="store_true", help="되묻기 판단도 함께 받는다 (decision만)")
+    parser.add_argument("--clarify", action="store_true", help="되묻기 판단도 함께 받는다 (decision, llm)")
+    parser.add_argument("--before", action="store_true", help="매뉴얼에 맞춰 바꾸기 전의 세부 기준을 쓴다")
     parser.add_argument("--intent", action="store_true", help="용건이 두 개면 첫 용건으로 분류한다 (--clarify와 함께)")
     parser.add_argument("--final", action="store_true", help="라우터를 모두 정한 뒤 holdout을 연다")
     parser.add_argument("--workers", type=int, default=8, help="동시에 분류할 문의 수")
@@ -44,9 +45,9 @@ def main() -> None:
     data = data.reset_index(drop=True)
 
     started = time.perf_counter()
-    result = data.join(classify_many(make_classifier(args.router, examples, args.detail, args.clarify, args.intent), data["question"], workers=args.workers))
+    result = data.join(classify_many(make_classifier(args.router, examples, args.detail, args.clarify, args.intent, args.before), data["question"], workers=args.workers))
     seconds = time.perf_counter() - started
-    name = f"{args.router}-{args.examples}{'-detail' if args.detail else ''}{'-clarify' if args.clarify else ''}{'-intent' if args.intent else ''}-{args.split}"
+    name = f"{args.router}-{args.examples}{'-detail' if args.detail else ''}{'-clarify' if args.clarify else ''}{'-intent' if args.intent else ''}{'-before' if args.before else ''}-{args.split}"
     Path("outputs").mkdir(exist_ok=True)
     result.to_csv(f"outputs/{name}.csv", index=False, encoding="utf-8-sig")  # 엑셀에서 한글이 깨지지 않게
 

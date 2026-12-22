@@ -14,6 +14,7 @@
 2026-12-22  eple  되묻기 판단 선택(clarify) 추가
 2026-12-22  eple  되묻기 직전에 LLM이 다시 확인하게 연결
 2026-12-22  eple  용건 나누기 선택(intent) 추가
+2026-12-23  eple  LLM 라우터에도 되묻기와 용건 나누기 허용, 바꾸기 전 기준(before) 추가
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ import os
 
 from cs_router.judge import make_judge_classifier
 from cs_router.recheck import make_recheck_classifier
-from cs_router.routers import Classifier, Examples, make_decision_classifier, make_llm_classifier, rule_classify
+from cs_router.routers import DETAIL_GUIDE, DETAIL_GUIDE_BEFORE, Classifier, Examples, add_signals, make_decision_classifier, make_llm_classifier, rule_classify
 from cs_router.split import make_split_classifier
 from cs_router.vote import make_vote_classifier
 
@@ -57,12 +58,15 @@ def pick_examples(kind: str, labeled, hard, use_holdout: bool = False) -> Exampl
 
 
 def make_classifier(name: str, examples: Examples = (), detail: bool = False, clarify: bool = False,
-                    intent: bool = False) -> Classifier:
-    """이름에 맞는 분류기를 만든다. rule은 예시와 세부 기준을 쓰지 않는다. clarify는 decision만, intent는 clarify와 함께만 된다."""
-    if clarify and name != "decision":
-        raise SystemExit("되묻기 판단은 decision 라우터에서만 할 수 있습니다.")
+                    intent: bool = False, before: bool = False) -> Classifier:
+    """이름에 맞는 분류기를 만든다. rule은 예시와 세부 기준을 쓰지 않는다. clarify는 decision과 llm만, intent는 clarify와 함께만 된다.
+    before면 매뉴얼에 맞춰 바꾸기 전의 세부 기준을 쓴다."""
+    if clarify and name not in ("decision", "llm"):
+        raise SystemExit("되묻기 판단은 decision과 llm 라우터에서만 할 수 있습니다.")
     if intent and not clarify:
         raise SystemExit("용건 나누기는 되묻기 판단(clarify)과 함께만 쓸 수 있습니다.")
+    if before:
+        detail = DETAIL_GUIDE_BEFORE
     if name == "rule":
         return rule_classify
     if name == "vote":
@@ -76,8 +80,11 @@ def make_classifier(name: str, examples: Examples = (), detail: bool = False, cl
         )
     if clarify:
         client = make_client()
-        routed = make_recheck_classifier(
-            make_decision_classifier(client, examples, detail, ask_unclear=True, ask_two=intent), client)
+        if name == "llm":
+            first = add_signals(make_llm_classifier(client, examples, detail), client)
+        else:
+            first = make_decision_classifier(client, examples, detail, ask_unclear=True, ask_two=intent)
+        routed = make_recheck_classifier(first, client, detail=detail if isinstance(detail, str) else DETAIL_GUIDE)
         return make_split_classifier(routed, client) if intent else routed
     make = {"llm": make_llm_classifier, "decision": make_decision_classifier}[name]
     return make(make_client(), examples, detail)

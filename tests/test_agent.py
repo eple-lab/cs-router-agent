@@ -383,3 +383,29 @@ def test_intent_goals():
 def test_split_accepts_out_of_scope_only_when_sure(other, route):
     part = NS(parts=["소재 알려주시고", "두 개 주문할게요"], ongoing_return=False)
     assert split_run(ORDER, part, {**INFO, "route": "OTHER", "other": other, "unclear": 0.0})[0]["route"] == route
+
+
+def test_signals_are_added_to_a_route_only_router():
+    sent = []
+    def create(**kw):
+        sent.append(kw)
+        return NS(answers=[NS(name="unclear", type="predicate", probability=0.2), NS(name="two", type="predicate", probability=0.9)])
+    classify = r.add_signals(fixed("OTHER", 0.95), NS(decisions=NS(create=create)))
+    out = classify({"question": "매장 어디예요? 배송비는요?", "focus": "매장 어디예요?"})
+    assert (out["unclear"], out["two"], out["other"]) == (0.2, 0.9, 0.95) and "먼저 말한 용건" in sent[0]["input"]
+    assert r.add_signals(fixed("SHIPPING", 0.9), NS(decisions=NS(create=create)))({"question": "배송비요"})["other"] == 0.0
+
+
+def test_guide_can_be_swapped():
+    before = r.build_guide(detail=r.DETAIL_GUIDE_BEFORE)
+    assert "왕복 배송비" not in before and "왕복 배송비" in r.build_guide(detail=True)
+    assert r.build_guide(detail=before) != r.build_guide() and r.build_guide(detail=False) == r.ROUTE_GUIDE
+
+
+def test_recheck_uses_the_given_detail():
+    from cs_router.recheck import RECHECK_GUIDE, make_recheck_classifier
+    sent = []
+    client = NS(responses=NS(parse=lambda **kw: sent.append(kw["input"][0]["content"]) or NS(output_parsed=None)))
+    make_recheck_classifier(vague(0.9), client)({"question": "환뷸"})
+    make_recheck_classifier(vague(0.9), client, detail=r.DETAIL_GUIDE_BEFORE)({"question": "환뷸"})
+    assert sent[0] == RECHECK_GUIDE and "왕복 배송비" in sent[0] and "왕복 배송비" not in sent[1]

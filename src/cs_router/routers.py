@@ -18,6 +18,7 @@
 2026-12-22  eple  세부 기준마다 근거를 적음. 모델에 보내는 글은 그대로
 2026-12-23  eple  세트 기준을 매뉴얼 1.1의 이유로 바꿔 씀
 2026-12-23  eple  문의 전체를 보며 첫 용건(focus)만 분류하는 방법 추가
+2026-12-23  eple  LLM 라우터에도 용건 나누기와 재확인을 붙일 수 있게 하고, 바꾸기 전 세부 기준을 따로 둠
 """
 
 from __future__ import annotations
@@ -110,6 +111,19 @@ DETAILS = [
 ]
 DETAIL_GUIDE = "\n[세부 기준]\n" + "".join(f"- {d.text}\n" for d in DETAILS)
 
+# 매뉴얼에 맞춰 바꾸기 전의 세부 기준. LLM 라우터는 이 기준에서 오답이 더 적어 블라인드 예측을 비교할 때만 쓴다.
+DETAIL_GUIDE_BEFORE = """
+[세부 기준]
+- 배송지 주소 변경·입력 오류, 묶음배송 요청은 SHIPPING이다.
+- 검품, 수거, 입고, 교환품 발송의 진행 상황은 RETURN_REFUND다.
+- 결제 방법과 결제 오류, 계산해 달라는 말은 ORDER_PLACE다.
+- 세트 상품에서 일부만 따로 사거나 구매할 수 있는지 물으면 ORDER_PLACE다. 구성품이 무엇인지 물으면 PRODUCT_INFO다.
+- 할인 행사 일정, 예약 구매, 매장 시착, 포장 방법과 포장 상태, 웹사이트·앱 오류, 대량 납품·입점·제휴·채용 문의는 OTHER다.
+- 단어 하나뿐이거나 앞 대화를 알아야 뜻이 정해지는 말은 OTHER다.
+- 용건이 두 개면 먼저 말한 용건으로 고른다.
+- 오타와 띄어쓰기 오류는 고쳐 읽는다.
+"""
+
 CHOICES = [
     {"value": "ORDER_PLACE", "description": "구매·주문 접수, 구매 가능 여부, 수량·옵션 변경 요청"},
     {"value": "PRODUCT_INFO", "description": "상품 구성·품질·소재·사이즈·재고 문의"},
@@ -180,16 +194,16 @@ def inquiry_input(state: dict) -> str:
     return wrap_inquiry(f"문의 전체: {state['question']}\n먼저 말한 용건: {state['focus']}")
 
 
-def build_guide(examples: Sequence[Example] = (), detail: bool = False) -> str:
-    """분류 기준 뒤에 세부 기준과 정답 예시를 붙인다."""
-    guide = ROUTE_GUIDE + (DETAIL_GUIDE if detail else "")
+def build_guide(examples: Sequence[Example] = (), detail: bool | str = False) -> str:
+    """분류 기준 뒤에 세부 기준과 정답 예시를 붙인다. detail에 글을 주면 그 글을 세부 기준으로 쓴다."""
+    guide = ROUTE_GUIDE + (detail if isinstance(detail, str) else DETAIL_GUIDE if detail else "")
     if not examples:
         return guide
     lines = [f"- {q} => {route}" for q, route in examples]
     return guide + "\n[예시]\n" + "\n".join(lines) + "\n"
 
 
-def _guide_for(examples: Examples, detail: bool) -> Callable[[str], str]:
+def _guide_for(examples: Examples, detail: bool | str) -> Callable[[str], str]:
     if callable(examples):
         return lambda question: build_guide(examples(question), detail)
     fixed = build_guide(examples, detail)
@@ -205,7 +219,7 @@ def rule_classify(state: dict) -> dict:
     return {"route": "OTHER", "confidence": 0.3, "reason": "걸리는 규칙이 없음"}
 
 
-def make_llm_classifier(client, examples: Examples = (), detail: bool = False, model: str = LLM_MODEL) -> Classifier:
+def make_llm_classifier(client, examples: Examples = (), detail: bool | str = False, model: str = LLM_MODEL) -> Classifier:
     """LLM이 정해진 형식으로 답하는 분류기."""
     guide_for = _guide_for(examples, detail)
 
@@ -213,8 +227,8 @@ def make_llm_classifier(client, examples: Examples = (), detail: bool = False, m
         response = client.responses.parse(
             model=model,
             input=[
-                {"role": "system", "content": guide_for(state["question"])},
-                {"role": "user", "content": wrap_inquiry(state["question"])},
+                {"role": "system", "content": guide_for(state.get("focus") or state["question"]) + (FOCUS_GUIDE if state.get("focus") else "")},
+                {"role": "user", "content": inquiry_input(state)},
             ],
             text_format=RouteDecision,
         )
@@ -226,7 +240,23 @@ def make_llm_classifier(client, examples: Examples = (), detail: bool = False, m
     return classify
 
 
-def make_decision_classifier(client, examples: Examples = (), detail: bool = False, model: str = DECISION_MODEL,
+def add_signals(classify_route: Classifier, client, model: str = DECISION_MODEL) -> Classifier:
+    """유형만 주는 라우터에 되물어야 할 확률(unclear)과 용건이 두 개일 확률(two)을 붙인다. Decisions API를 한 번 더 부른다."""
+
+    def classify(state: dict) -> dict:
+        result = classify_route(state)
+        focus = FOCUS_GUIDE if state.get("focus") else ""
+        response = client.decisions.create(model=model, input=inquiry_input(state), questions=[
+            {"type": "predicate", "name": "unclear", "instructions": UNCLEAR_GUIDE + focus},
+            {"type": "predicate", "name": "two", "instructions": TWO_GUIDE + focus},
+        ])
+        signals = {a.name: a.probability for a in response.answers if a.type != "refusal"}
+        return {**result, **signals, "other": result["confidence"] if result["route"] == "OTHER" else 0.0}
+
+    return classify
+
+
+def make_decision_classifier(client, examples: Examples = (), detail: bool | str = False, model: str = DECISION_MODEL,
                              ask_unclear: bool = False, ask_two: bool = False) -> Classifier:
     """Decisions API로 선택지 하나를 고르는 분류기. 선택지 순서는 결과에 영향을 주므로 고정한다.
 

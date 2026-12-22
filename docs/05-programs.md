@@ -32,7 +32,7 @@
 | --- | --- | --- |
 | `rule` | 매뉴얼에서 뽑은 규칙 | 비교 기준. 키가 필요 없다 |
 | `decision` | Decisions API | **에이전트의 기본** |
-| `llm` | LLM이 정해진 형식으로 답함 | 블라인드 예측에 사용 |
+| `llm` | LLM이 정해진 형식으로 답함 | 비교용. 블라인드 예측도 `decision`으로 바꿨다 |
 | `judge` | 답이 갈리면 상위 모델이 다시 고름 | 버림([0004](decisions/0004-judge-not-adopted.md)). 비교용으로 남김 |
 | `vote` | 다섯 번 물어 다수결 | 버림([0005](decisions/0005-vote-not-adopted.md)). 비교용으로 남김 |
 
