@@ -96,6 +96,9 @@ def test_rules_follow_the_manual(question, route):
 
 def test_every_rule_has_a_basis():
     assert all(rule.basis and rule.route in ROUTES for rule in r.RULES)
+    assert all(d.basis and ("매뉴얼" in d.basis or "우리가 정함" in d.basis) for d in r.DETAILS)
+    assert r.build_guide(detail=True).count("\n- ") == r.build_guide().count("\n- ") + len(r.DETAILS)
+    assert not any(d.basis in r.build_guide(detail=True) for d in r.DETAILS)  # 근거는 모델에 보내지 않는다
 
 
 def test_llm_wraps_inquiry_and_handles_no_answer():
