@@ -19,8 +19,8 @@ import pytest
 
 from cs_router.conversation import MAX_HISTORY, Conversation
 from cs_router.graph import build_agent
-from cs_router.fees import missing_costs, return_costs
-from cs_router.lookup_answer import MAX_LOOKUPS, costs_of, make_lookup_answer, numbers, policy_for_check
+from cs_router.fees import missing_after_delivery, missing_costs, return_costs
+from cs_router.lookup_answer import ACTION_MESSAGE, MAX_LOOKUPS, costs_of, make_lookup_answer, numbers, policy_for_check
 
 MANUAL = "# 매뉴얼\n" + "\n".join(f"## {n}. 제목\n배송비 2,500원" for n in range(9))
 
@@ -296,6 +296,34 @@ def test_policy_for_check(found, reason, asked, has_costs):
     admin = NS(call=lambda name, args: calls.append(args) or FAULT_COSTS)
     assert bool(policy_for_check(admin, found, reason).get("return_costs")) == has_costs
     assert calls == ([asked] if asked else [])
+
+
+def test_only_the_promise_is_removed():
+    text = ("240은 전 사이즈 품절이라 교환이 어렵습니다. 환불로 전환해 드리겠습니다. 완료 예정일은 확인 중입니다.", {})
+    out, _ = cost_answer({"size": 240}, text, name="get_return_status")
+    assert out["action"] == "ESCALATE" and "품절" in out["message"] and "확인 중" in out["message"]
+    assert "전환해" not in out["message"] and out["message"].endswith(ACTION_MESSAGE)
+    wrong = ("재고가 77개입니다. 환불로 전환해 드리겠습니다.", {})
+    assert cost_answer({"a": 1}, wrong)[0]["message"] == ACTION_MESSAGE  # 근거 없는 숫자가 남으면 모두 뺀다
+
+
+AFTER = {"order_id": "O-1", "after_delivery_return": {"window_days": 7, "basis": "수령일", "requires_unopened": False, "return_costs": return_costs()}}
+
+
+def test_unchangeable_order_tells_what_to_do_after_delivery():
+    out, sent = cost_answer(AFTER, ("송장이 출력되어 변경은 어렵습니다.", {"asks_change": True}), name="get_order_status")
+    assert "수령일로부터 7일 이내" in out["message"] and "5,000원" in out["message"] and out["cost_added"] == 2
+    assert "7일 이내" in sent[-1]["input"][-1]["content"]
+    good = ("변경은 어렵지만 받은 뒤 7일 이내에 교환할 수 있고 배송비는 5,000원입니다.", {"asks_change": True})
+    assert cost_answer(AFTER, good, name="get_order_status")[0]["message"] == good[0]
+    out, sent = cost_answer(AFTER, ("8월 7일에 출고되었습니다.", {"asks_change": False}), name="get_order_status")
+    assert out["message"] == "8월 7일에 출고되었습니다." and len(sent) == 2
+
+
+@pytest.mark.parametrize("message,lacking", [
+    ("8월 7일 출고되었고 5,000원입니다.", 1), ("17일 이내이고 5,000원입니다.", 1), ("7일 안에 5,000원입니다.", 0), ("어렵습니다.", 2)])
+def test_window_is_read_as_a_period(message, lacking):
+    assert len(missing_after_delivery(AFTER["after_delivery_return"], numbers(message), message)) == lacking
 
 
 def test_costs_are_found_inside_an_order():

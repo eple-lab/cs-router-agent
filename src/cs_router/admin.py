@@ -14,6 +14,7 @@
 2026-12-22  eple  상세와 옵션의 값 나누기, 주문에 접수된 반품 표시
 2026-12-22  eple  상품 이름을 뺀 글(without_names) 추가
 2026-12-23  eple  반품 비용과 수량을 바꿀 때의 금액을 경우별로 계산
+2026-12-23  eple  주문 제작 상품에는 수령 후 교환·반품을 안내하지 않음
 """
 
 from __future__ import annotations
@@ -325,11 +326,13 @@ class Admin:
             result.pop("tracking_no", None)
         result["can_change"] = not order.get("invoice_printed", True) and order["status"] not in NO_CHANGE
         if not result["can_change"] and order["status"] == "배송중":  # 매뉴얼 2.4: 수령 후 절차와 비용까지 안내
-            category = self._category(self._product(order["items"][0]["product_id"]))
-            result["after_delivery_return"] = {
-                "window_days": category["return_window_days"], "basis": category["return_window_basis"],
-                "return_costs": self._costs(order),
-            }
+            product = self._product(order["items"][0]["product_id"])
+            category = self._category(product)
+            if not product["made_to_order"] and product.get("return_allowed") is not False:  # 주문 제작은 받은 뒤에도 안 된다
+                result["after_delivery_return"] = {
+                    "window_days": category["return_window_days"], "basis": category["return_window_basis"],
+                    "requires_unopened": category["requires_unopened"], "return_costs": self._costs(order),
+                }
         if result["can_change"] and len(order["items"]) == 1:
             result["if_quantity_changed"] = self._quantity_costs(order)
         # 고객이 말하지 않아도 이미 접수된 건을 알 수 있게 한다. 자세한 단계는 반품 조회로 본다

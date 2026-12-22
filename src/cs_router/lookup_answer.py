@@ -2,7 +2,7 @@
 
 하는 일
 1. 모델이 조회 도구를 고르고, 코드가 실행해 결과를 돌려준다. 한 답변에 최대 3번이다.
-2. 자료에 없는 숫자나 할 수 없는 처리를 약속하는 말이 있으면 한 번 다시 쓰게 하고, 그래도 있으면 보내지 않고 상담원에게 넘긴다.
+2. 자료에 없는 숫자나 할 수 없는 처리를 약속하는 말이 있으면 한 번 다시 쓰게 한다. 그래도 숫자가 있으면 보내지 않고, 약속이 있으면 그 문장만 빼고 상담원에게 넘긴다.
    반품·교환 비용은 경우에 맞는 금액과 조건이 있는지 본다. 다시 써도 빠져 있으면 코드가 그 문장을 붙인다.
 3. 반품 처리 기간을 넘긴 건은 현재 상태를 알리고 상담원에게 넘긴다.
 4. 다른 사이트에서 산 주문이면 그쪽 고객센터를 안내하고 범위 밖으로 처리한다.
@@ -18,6 +18,7 @@
 2026-12-22  eple  반품·교환 안내에 배송비가 빠지면 다시 쓰기
 2026-12-23  eple  배송비라는 말이 아니라 필요한 금액과 조건이 있는지 보고, 끝까지 빠지면 코드가 붙임
 2026-12-23  eple  주문번호 없이 상품이나 사유만으로 물어도 비용을 검사
+2026-12-23  eple  약속하는 문장만 빼고 나머지 안내는 보냄, 바꿀 수 없는 주문에 수령 후 방법이 있는지 검사
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ from pydantic import BaseModel, Field
 
 from cs_router.admin import TOOLS, Admin
 from cs_router.answer import ANSWER_MODEL, split_chapters
-from cs_router.fees import missing_costs, return_costs
+from cs_router.fees import missing_after_delivery, missing_costs, return_costs
 from cs_router.routers import wrap_inquiry
 
 log = logging.getLogger(__name__)
@@ -104,6 +105,7 @@ class LookupDraft(BaseModel):
     return_reason: Literal["none", "change", "fault", "unknown"] = Field(description="이번 문의가 반품·교환의 가능 여부나 비용에 관한 것이면 그 사유. change는 단순 변심·사이즈, fault는 하자·오배송·상세페이지 오표기, unknown은 사유를 모름. 진행 단계나 도착일만 묻거나 반품과 상관없으면 none")
     return_part: Literal["whole", "part", "unknown"] = Field(description="주문한 것을 전부 반품하면 whole, 일부만이면 part, 모르거나 상관없으면 unknown")
     asks_refund: bool = Field(description="고객이 돌려받을 금액이나 얼마가 빠지고 들어오는지를 물었는가")
+    asks_change: bool = Field(description="고객이 이미 한 주문의 상품, 색상, 사이즈, 수량을 바꾸거나 주문을 취소하고 싶다고 했는가. 반품·교환 접수 건을 묻는 것이면 false")
     other_courier: bool = Field(description="고객이 롯데택배가 아닌 택배사나 편의점 택배로 반품을 보내는 것을 말했는가")
     message: str = Field(description="고객에게 보낼 1~4문장")
     needs_info: bool = Field(description="상품명, 주문번호, 개봉 여부를 몰라서 고객이 물은 값이나 가능 여부를 아직 다 알려 주지 못했는가. 공통 값만 알려 주고 나머지를 물었으면 true. 물은 것에 답했고 동의, 옵션 선택, 접수에 필요한 정보만 더 물었으면 false")
@@ -130,6 +132,11 @@ def costs_of(found: list[dict]) -> tuple[dict | None, bool | None]:
             if place.get("return_costs"):
                 return place["return_costs"], place.get("return_allowed")
     return None, None
+
+
+def without_promises(message: str) -> str:
+    """할 수 없는 처리를 약속하는 문장만 뺀다."""
+    return " ".join(s for s in re.split(r"(?<=[.?!])\s+", message.strip()) if s and not promises(s))
 
 
 def policy_for_check(admin: Admin, found: list[dict], reason: str) -> dict:
@@ -208,6 +215,9 @@ def make_lookup_answer(client, manual: str, model: str = ANSWER_MODEL):
 
         def lacking() -> list[str]:
             """지금 답변에 빠진 비용 안내. 단순 변심으로 반품할 수 없는 건이면 비용을 묻지 않는다."""
+            after = next((r["after_delivery_return"] for r in reversed(found) if r.get("after_delivery_return")), None)
+            if after and getattr(draft, "asks_change", False):  # 바꿀 수 없는 주문이다. 받은 뒤의 방법까지 알린다
+                return missing_after_delivery(after, numbers(draft.message), draft.message)
             reason = getattr(draft, "return_reason", "none")
             if costs is None or (allowed is False and reason != "fault"):
                 return []
@@ -229,7 +239,7 @@ def make_lookup_answer(client, manual: str, model: str = ANSWER_MODEL):
                 tools=TOOLS, tool_choice="none", text_format=LookupDraft,
             ).output_parsed
             if again is not None:
-                kept = {k: getattr(draft, k) for k in ("return_reason", "return_part", "asks_refund", "other_courier") if hasattr(draft, k)}
+                kept = {k: getattr(draft, k) for k in ("return_reason", "return_part", "asks_refund", "asks_change", "other_courier") if hasattr(draft, k)}
                 draft = again
                 for name, value in kept.items():  # 경우는 처음 판단을 쓴다. 다시 쓰며 바뀌면 검사를 피해 갈 수 있다
                     setattr(draft, name, value)
@@ -238,8 +248,11 @@ def make_lookup_answer(client, manual: str, model: str = ANSWER_MODEL):
                 draft.message = " ".join([draft.message.strip(), *left])
                 out.update(message=draft.message, cost_added=len(left))
         if promises(draft.message):
-            log.warning("할 수 없는 처리를 약속하는 답변을 막음")
-            return {**out, "action": "ESCALATE", "message": ACTION_MESSAGE, "needs_lookup": False, "needs_action": True}
+            log.warning("할 수 없는 처리를 약속하는 문장을 뺌")
+            rest = without_promises(draft.message)
+            if numbers(rest) - known:  # 남은 글에도 근거 없는 숫자가 있으면 보내지 않는다
+                rest = ""
+            return {**out, "action": "ESCALATE", "message": f"{rest} {ACTION_MESSAGE}".strip(), "needs_lookup": False, "needs_action": True}
         if unknown := numbers(draft.message) - known:
             log.warning("근거 없는 숫자 %d개", len(unknown))
             return {**out, "action": "ESCALATE", "message": UNGROUNDED_MESSAGE, "needs_lookup": False,

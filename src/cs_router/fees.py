@@ -9,6 +9,7 @@
 
 이력
 2026-12-23  eple  처음 작성 — 비용표와 값 검사
+2026-12-23  eple  바꿀 수 없는 주문에 수령 후 신청 기간과 비용이 있는지 검사
 """
 
 from __future__ import annotations
@@ -57,6 +58,17 @@ def open_return_costs(record: dict, costs: dict) -> dict:
         scope = {"전체": ["change_of_mind_whole"], "부분": ["change_of_mind_part"]}
         keep = scope.get(record.get("return_scope"), ["change_of_mind_whole", "change_of_mind_part"])
     return {k: v for k, v in costs.items() if k in (*keep, "other_courier")}
+
+
+def missing_after_delivery(after: dict, said: set[float], message: str) -> list[str]:
+    """주문을 바꿀 수 없을 때 알려야 할 다음 방법(매뉴얼 2.4) 중 답변에 없는 것."""
+    lines, days = [], after["window_days"]
+    if not re.search(rf"(?<!\d){days}\s?일\s?(이내|안|내|동안)", message):
+        unopened = " 미개봉 상태로" if after.get("requires_unopened") else ""
+        lines.append(f"상품을 받으신 뒤 {after['basis']}로부터 {days}일 이내에{unopened} 교환·반품을 신청하실 수 있습니다.")
+    if WHOLE not in said:
+        lines.append(f"단순 변심으로 전부 교환·반품하시면 왕복 배송비 {won(WHOLE)}이 듭니다.")
+    return lines
 
 
 def won(value: int) -> str:

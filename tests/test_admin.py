@@ -355,3 +355,12 @@ def test_size_match_is_reversed(admin):
 
 def test_paid_total(admin):
     assert admin.call("get_order_status", {"order_id": "O-1001"})["paid_total"] == 28300
+
+
+def test_made_to_order_has_no_way_after_delivery():
+    data = copy.deepcopy(load_admin())
+    order = next(o for o in data["orders"] if o["order_id"] == "O-1011")
+    order.update(status="배송중", invoice_printed=True)
+    result = Admin(data, ["O-1011", "O-1003"])
+    assert "after_delivery_return" not in result.call("get_order_status", {"order_id": "O-1011"})
+    assert result.call("get_order_status", {"order_id": "O-1003"})["after_delivery_return"]["window_days"] == 7
