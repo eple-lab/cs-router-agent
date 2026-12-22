@@ -3,7 +3,7 @@
 하는 일
 1. 목 데이터를 불러오면서 "$"로 시작하는 키와 주문·반품의 note(미리 적어 둔 결론)를 지운다.
 2. LLM이 도구로 부를 조회 7가지(상품 상세·옵션·재입고, 배송, 주문, 반품 현황·정책)를 제공한다.
-3. 남은 일수, 배송비, 변경 가능 여부는 기준일(as_of_date)로 코드가 계산한다.
+3. 남은 일수, 배송비, 반품 비용(fees.py), 변경 가능 여부는 기준일(as_of_date)로 코드가 계산한다.
 4. 허용되지 않은 주문과 없는 주문은 똑같이 "조회할 수 없는 주문번호"로 답한다.
 5. 값을 바꾸는 기능은 없고, 돌려주는 값은 원본의 복사본이다.
 
@@ -13,6 +13,7 @@
 2026-12-22  eple  처음 작성 — 어드민 조회 도구
 2026-12-22  eple  상세와 옵션의 값 나누기, 주문에 접수된 반품 표시
 2026-12-22  eple  상품 이름을 뺀 글(without_names) 추가
+2026-12-23  eple  반품 비용과 수량을 바꿀 때의 금액을 경우별로 계산
 """
 
 from __future__ import annotations
@@ -23,11 +24,9 @@ import re
 from datetime import date, timedelta
 from pathlib import Path
 
+from cs_router.fees import open_return_costs, return_costs
+
 BASE_SHIPPING_FEE = 2500  # 매뉴얼 4.1
-RETURN_FEES = {  # 매뉴얼 6.1, 6.4
-    "change_of_mind_whole": 5000, "change_of_mind_partial": 2500,
-    "defect_or_wrong_item": "검품에서 확인되면 모두몰 부담. 접수할 때는 배송비가 발생할 수 있다고 안내",
-}
 SLA_BUSINESS_DAYS = 7  # 매뉴얼 7.2
 MAX_TEXT = 100  # 도구 인자 글자 수 상한
 MAX_AMOUNT = 100_000_000  # 결제 금액 상한
@@ -122,6 +121,14 @@ class LookupFailed(Exception):
 
 def _plain(text: str) -> str:
     return re.sub(r"[\s·()（）]", "", text).lower()
+
+
+def _reverse(matching: dict) -> dict:
+    """{"80A": "팬티 95"}를 {"팬티 95": ["80A", ...]}로 뒤집는다."""
+    result: dict = {}
+    for size, match in matching.items():
+        result.setdefault(match, []).append(size)
+    return result
 
 
 def _pick(source: dict, *keys: str) -> dict:
@@ -249,13 +256,17 @@ class Admin:
             "material", "material_note", "origin", "has_quality_cert", "made_to_order",
             "size_chart", "size_matching", "made_to_order_days", "return_allowed", "return_blocked_reason", "soldout", "soldout_note",
         )
+        if found.get("size_matching"):  # 거꾸로 찾다가 하나를 빠뜨리지 않게 뒤집은 표도 준다
+            detail["sizes_by_match"] = _reverse(found["size_matching"])
         return {**detail, "category": self._category(found)["label"], "stock_scope": STOCK_SCOPE}
 
     def _get_product_options(self, product: str) -> dict:
         result = _pick(
             self._product(product), "product_id", "name", "options", "is_set", "individual_purchase_allowed",
-            "individual_purchase_note", "price", "individual_prices", "made_to_order",
+            "individual_purchase_note", "price", "individual_prices", "made_to_order", "size_matching",
         )
+        if result.get("size_matching"):
+            result["sizes_by_match"] = _reverse(result["size_matching"])
         return {**result, "stock": "상품 상세에서 확인"}
 
     def _get_restock_info(self, product: str) -> dict:
@@ -308,6 +319,8 @@ class Admin:
     def _get_order_status(self, order_id: str) -> dict:
         order = self._order(order_id)
         result = dict(order)
+        if order.get("order_amount") is not None and order.get("shipping_fee") is not None:  # 다른 사이트 주문에는 금액이 없다
+            result["paid_total"] = order["order_amount"] + order["shipping_fee"]
         if order["status"] in NOT_SHIPPED:
             result.pop("tracking_no", None)
         result["can_change"] = not order.get("invoice_printed", True) and order["status"] not in NO_CHANGE
@@ -315,8 +328,10 @@ class Admin:
             category = self._category(self._product(order["items"][0]["product_id"]))
             result["after_delivery_return"] = {
                 "window_days": category["return_window_days"], "basis": category["return_window_basis"],
-                "return_fees": RETURN_FEES,
+                "return_costs": self._costs(order),
             }
+        if result["can_change"] and len(order["items"]) == 1:
+            result["if_quantity_changed"] = self._quantity_costs(order)
         # 고객이 말하지 않아도 이미 접수된 건을 알 수 있게 한다. 자세한 단계는 반품 조회로 본다
         result["open_return"] = [
             _pick(r, "type", "reason_stated", "requested_at", "stage", "shipping_fee_bearer")
@@ -336,6 +351,7 @@ class Admin:
         elapsed = _business_days(date.fromisoformat(record["requested_at"]), self.today)
         return {
             **record,
+            "return_costs": open_return_costs(record, self._costs(order)),
             "current_stage": record["stage"],
             "elapsed_business_days": elapsed,
             "over_sla": elapsed > SLA_BUSINESS_DAYS and record["stage"] not in DONE_STAGES,
@@ -396,7 +412,31 @@ class Admin:
             return_open=bool(open_ids),
             open_return_ids=open_ids,
         )
+        if result["return_costs"] is not None:
+            result["return_costs"] = self._costs(order)
+            opened = [r for r in self._returns_of(order["order_id"]) if r["return_id"] in open_ids]
+            if opened:
+                result["return_costs"] = open_return_costs(max(opened, key=lambda r: r["requested_at"]), result["return_costs"])
         return result
+
+    def _costs(self, order: dict) -> dict:
+        """이 주문의 반품 비용. 상품이 여러 종류면 환불액은 계산하지 않는다."""
+        if len(order["items"]) != 1:
+            return return_costs()
+        item = order["items"][0]
+        return return_costs(item["price"] * item["qty"], item["price"], item["qty"])
+
+    def _quantity_costs(self, order: dict) -> list[dict]:
+        """수량을 바꿨을 때의 상품 금액, 배송비, 총액, 지금 결제한 금액과의 차이."""
+        item, paid = order["items"][0], order["order_amount"] + order["shipping_fee"]
+        rows = []
+        for n in range(1, item["qty"] + 4):
+            if n != item["qty"]:
+                fee = self._get_shipping_policy(item["product_id"], None, n, None)["shipping_fee"]
+                total = item["price"] * n + fee
+                rows.append({"quantity": n, "items": item["price"] * n, "shipping_fee": fee, "total": total,
+                             "pay_more": max(total - paid, 0), "refund": max(paid - total, 0)})
+        return rows
 
     def _general_policy(self, product: dict) -> dict:
         """주문과 상관없는 상품의 반품 정책."""
@@ -416,5 +456,5 @@ class Admin:
             "return_allowed": not blocked,
             "reason": reason,
             "defect_exception": None if blocked else DEFECT_RULE + (OPENED_RULE if category["requires_unopened"] else ""),
-            "return_fees": None if blocked else RETURN_FEES,
+            "return_costs": None if blocked else return_costs(),
         }

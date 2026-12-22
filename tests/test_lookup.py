@@ -19,7 +19,8 @@ import pytest
 
 from cs_router.conversation import MAX_HISTORY, Conversation
 from cs_router.graph import build_agent
-from cs_router.lookup_answer import MAX_LOOKUPS, make_lookup_answer, numbers
+from cs_router.fees import missing_costs, return_costs
+from cs_router.lookup_answer import MAX_LOOKUPS, costs_of, make_lookup_answer, numbers
 
 MANUAL = "# 매뉴얼\n" + "\n".join(f"## {n}. 제목\n배송비 2,500원" for n in range(9))
 
@@ -206,21 +207,86 @@ def test_action_request_goes_to_agent_with_the_facts():
     assert out["action"] == "ESCALATE" and out["needs_action"] and "변경할 수" in out["message"]
 
 
-def test_missing_return_fee_is_added_by_rewrite():
-    def client_for(result):
-        steps = ["call", ("반품할 수 있습니다.", False), ("반품할 수 있고 배송비 5,000원이 듭니다.", False)]
-        sent = []
-        def parse(**kw):
-            sent.append(kw)
-            step = steps[min(len(sent), len(steps)) - 1]
-            if step == "call":
-                return NS(output=[NS(type="function_call", name="get_return_policy", arguments="{}", call_id="1")], output_parsed=None)
-            return NS(output=[], output_parsed=NS(message=step[0], needs_info=step[1], needs_action=False))
-        return make_lookup_answer(NS(responses=NS(parse=parse)), MANUAL)({"question": "반품돼요?", "admin": FakeAdmin(result)})
-    fees = {"return_fees": {"change_of_mind_whole": 5000}}
-    assert "5,000원" in client_for({**fees, "return_allowed": True})["message"]
-    assert "5,000원" not in client_for({**fees, "return_allowed": False})["message"]
-    assert "5,000원" not in client_for({**fees, "return_allowed": True, "return_open": True})["message"]
+def cost_answer(result, *drafts, name="get_return_policy"):
+    """조회 한 번 뒤에 drafts를 차례로 답하는 가짜 모델. draft는 (글, 경우 표시)다."""
+    sent = []
+    def parse(**kw):
+        sent.append(kw)
+        if len(sent) == 1:
+            return NS(output=[NS(type="function_call", name=name, arguments="{}", call_id="1")], output_parsed=None)
+        text, case = drafts[min(len(sent) - 2, len(drafts) - 1)]
+        base = {"return_reason": "none", "return_part": "unknown", "asks_refund": False, "other_courier": False}
+        return NS(output=[], output_parsed=NS(message=text, needs_info=False, needs_action=False, **{**base, **case}))
+    return make_lookup_answer(NS(responses=NS(parse=parse)), MANUAL)({"question": "반품돼요?", "admin": FakeAdmin(result)}), sent
+
+
+FAULT_COSTS = {"return_costs": return_costs(39000, 39000, 1), "return_allowed": True}
+
+
+def test_missing_cost_is_rewritten_with_what_is_missing():
+    fault = {"return_reason": "fault"}
+    out, sent = cost_answer(FAULT_COSTS, ("하자로 확인되면 배송비가 없습니다.", fault), ("하자가 아니면 5,000원이 듭니다.", fault))
+    assert out["message"] == "하자가 아니면 5,000원이 듭니다." and out["rewritten"] and "cost_added" not in out
+    assert "5,000원" in sent[-1]["input"][-1]["content"] and len(sent) == 3
+
+
+def test_code_adds_the_cost_when_rewrite_fails():
+    out, sent = cost_answer(FAULT_COSTS, ("하자면 배송비가 없습니다.", {"return_reason": "fault"}), ("하자면 배송비가 없습니다.", {"return_reason": "none"}))
+    assert "왕복 배송비 5,000원" in out["message"] and out["cost_added"] == 1 and len(sent) == 3  # 다시 쓰며 none으로 바꿔도 검사한다
+
+
+@pytest.mark.parametrize("result,case", [
+    (FAULT_COSTS, {"return_reason": "none"}),  # 비용과 상관없는 문의
+    ({**FAULT_COSTS, "return_allowed": False}, {"return_reason": "change"}),  # 단순 변심으로 반품할 수 없음
+    ({"return_costs": None}, {"return_reason": "fault"}),
+    ({"is_external_channel": True}, {"return_reason": "change"}),
+])
+def test_cost_is_not_forced(result, case):
+    out, sent = cost_answer(result, ("확인했습니다.", case))
+    assert out["message"] == "확인했습니다." and len(sent) == 2
+
+
+def test_fault_cost_is_needed_even_after_the_window():
+    out, _ = cost_answer({**FAULT_COSTS, "return_allowed": False}, ("접수할 수 있습니다.", {"return_reason": "fault"}))
+    assert "5,000원" in out["message"]
+
+
+@pytest.mark.parametrize("case,said,lacking", [
+    (("change", "whole", False, False), "배송비 5,000원입니다.", 0),
+    (("change", "part", False, False), "배송비 5,000원입니다.", 1),
+    (("change", "unknown", False, False), "전부면 5,000원, 일부면 2,500원입니다.", 0),
+    (("unknown", "unknown", False, False), "반품할 수 있습니다.", 2),
+    (("change", "part", True, False), "2,500원을 뺀 10,400원입니다.", 0),
+    (("change", "part", True, False), "2,500원이 빠집니다.", 1),
+    (("fault", "part", True, False), "5,000원이 빠져 7,900원입니다.", 0),
+    (("none", "unknown", False, True), "선불로 보내 주세요.", 1),
+    (("none", "unknown", False, True), "선불이고 지정 운임을 넘으면 고객 부담입니다.", 0),
+])
+def test_needed_amounts_depend_on_the_case(case, said, lacking):
+    assert len(missing_costs(return_costs(25800, 12900, 2), *case, numbers(said), said)) == lacking
+
+
+def test_code_looks_up_the_policy_the_model_skipped():
+    class TwoTools(FakeAdmin):
+        def call(self, name, args):
+            return {**FAULT_COSTS, "order_id": args["order_id"]} if name == "get_return_policy" else self.result
+    sent = []
+    def parse(**kw):
+        sent.append(kw)
+        if len(sent) == 1:
+            return NS(output=[NS(type="function_call", name="get_order_status", arguments="{}", call_id="1")], output_parsed=None)
+        return NS(output=[], output_parsed=NS(message="접수할 수 있습니다.", needs_info=False, needs_action=False, return_reason="fault",
+                                              return_part="whole", asks_refund=False, other_courier=False))
+    run_with = lambda result: make_lookup_answer(NS(responses=NS(parse=parse)), MANUAL)({"question": "하자예요", "admin": TwoTools(result)})
+    out = run_with({"order_id": "O-1005"})
+    assert "5,000원" in out["message"] and len(out["lookups"]) == 1  # 모델의 조회 기록에는 넣지 않는다
+    sent.clear()
+    assert "5,000원" not in run_with({"order_id": "O-1009", "is_external_channel": True})["message"]
+
+
+def test_costs_are_found_inside_an_order():
+    inside = {"order_id": "O-1", "after_delivery_return": {"return_costs": {"settled": {}}}}
+    assert costs_of([inside, {"a": 1}]) == ({"settled": {}}, None) and costs_of([{"a": 1}]) == (None, None)
 
 
 @pytest.mark.parametrize("question,confidence,route", [
@@ -232,6 +298,22 @@ def test_unsure_other_with_an_order_is_looked_up(question, confidence, route):
     classify = lambda s: {"route": "OTHER", "confidence": confidence, "reason": "", "best_inside": "RETURN_REFUND"}
     agent = build_agent(classify, lambda s: {"message": "답", "needs_lookup": False})
     assert agent.invoke({"question": question, "admin": NS(mentions=lambda text: False)})["route"] == route
+
+
+@pytest.mark.parametrize("question,action", [("O-1007 내 돈 어디쯤 왔어요?", "HANDLE"), ("내 돈 어디쯤 왔어요?", "ESCALATE")])
+def test_unsure_route_with_an_order_is_looked_up(question, action):
+    classify = lambda s: {"route": "RETURN_REFUND", "confidence": 0.3, "reason": "", "other": 0.38, "best_inside": "RETURN_REFUND"}
+    agent = build_agent(classify, lambda s: {"message": "답", "needs_lookup": False})
+    assert agent.invoke({"question": question, "admin": NS(mentions=lambda text: False)})["action"] == action
+
+
+@pytest.mark.parametrize("reason,rewritten", [("fault", True), ("change", False)])
+def test_deadline_is_not_told_for_a_fault(reason, rewritten):
+    costs = {**FAULT_COSTS, "deadline": "2026-08-31"}
+    case = {"return_reason": reason, "return_part": "whole"}
+    out, sent = cost_answer(costs, ("8월 31일까지이고 하자가 아니면 5,000원입니다.", case), ("기간과 무관하고 하자가 아니면 5,000원입니다.", case))
+    assert bool(out.get("rewritten")) == rewritten and (len(sent) == 3) == rewritten
+    assert not rewritten or "5.1" in sent[-1]["input"][-1]["content"]
 
 
 @pytest.mark.parametrize("confidence,best,route", [(0.4, "ORDER_PLACE", "ORDER_PLACE"), (0.4, "SHIPPING", "OTHER"), (0.9, "ORDER_PLACE", "OTHER")])

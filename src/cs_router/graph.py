@@ -8,7 +8,7 @@
 5. 새 문의만으로 유형을 정하기 어려우면 이전 대화를 붙여 한 번 더 분류한다.
 6. 조회할 수 있으면, 네 유형 사이에서만 헷갈리는 문의는 이관하지 않고 조회해 답한다. 주문번호나 상품명만 말하면 앞 문의의 유형을 잇는다.
    다른 내용까지 길게 말했고 범위 밖이 확실하면 잇지 않는다.
-   확실하지 않은 OTHER는 주문번호나 상품명이 있으면 네 유형 중 가장 가까운 것으로 본다.
+   확실하지 않은 문의는 주문번호나 상품명이 있으면 네 유형 중 가장 가까운 것으로 보고 조회한다.
 7. 실제 상담원 시스템에는 연결하지 않는다. 안내 문장까지만 만든다.
 
 근거: docs/00-mvp-plan.md 3절 · docs/01-clarify-plan.md 2절 · docs/02-admin-lookup-plan.md
@@ -19,6 +19,7 @@
 2026-12-22  eple  이전 대화로 다시 분류, 어드민 조회 상태, 범위 밖 안내처 추가
 2026-12-22  eple  조회하면 답할 수 있는 문의는 이관하지 않게 고침
 2026-12-22  eple  확실한 범위 밖 문의는 앞 유형을 잇지 않게, 영어 단어 속 as를 A/S로 읽지 않게 고침
+2026-12-23  eple  확실하지 않은 네 유형도 주문번호나 상품명이 있으면 이관하지 않고 조회
 """
 
 from __future__ import annotations
@@ -89,6 +90,7 @@ class RouterState(TypedDict, total=False):
     ungrounded: list
     needs_action: bool  # 상담원이 이어서 처리해야 하는가
     rewritten: bool
+    cost_added: int  # 코드가 붙인 비용 문장 수
 
 
 def check_question(question: object) -> str:
@@ -155,7 +157,7 @@ def build_agent(classify: Classifier, answer=None, threshold: float = DEFAULT_TH
                 if result["confidence"] < threshold and state.get("last_route") and result.get("best_inside") == state["last_route"]:
                     return {**result, "route": state["last_route"], "confidence": threshold, "unclear": 0.0}  # "네, 그렇게 해 주세요"
             admin = state.get("admin")
-            if admin is not None and result["route"] == "OTHER" and result["confidence"] < threshold and result.get("best_inside"):
+            if admin is not None and result["confidence"] < threshold and result.get("best_inside"):  # 네 유형 중 하나여도 같다
                 if ORDER_ID.search(state["question"]) or admin.mentions(state["question"]):
                     return {**result, "route": result["best_inside"], "confidence": threshold, "unclear": 0.0}
             return result

@@ -308,8 +308,8 @@ def test_external_order_is_marked_in_every_order_tool(admin):
 
 
 def test_return_fees_and_opened_cosmetics(admin):
-    assert policy(admin, "1004")["return_fees"]["change_of_mind_whole"] == 5000
-    assert policy(admin, product="트렌치코트")["return_fees"] is None
+    assert policy(admin, "1004")["return_costs"]["change_of_mind_whole"]["customer_pays"] == 5000
+    assert policy(admin, product="트렌치코트")["return_costs"] is None
     assert "상담원" in policy(admin, "1010")["defect_exception"] and "상담원" not in policy(admin, "1004")["defect_exception"]
 
 
@@ -324,3 +324,34 @@ def test_without_names_leaves_the_rest():
     admin = Admin({"as_of_date": "2026-08-21", "products": [{"name": "캔버스화"}, {"name": "캔버스화 (키즈)"}]}, [])
     assert admin.without_names("캔버스화 키즈로 살게요") == "로살게요"
     assert admin.without_names("") == "" and admin.without_names("배송 언제") == "배송언제"
+
+
+def test_return_costs_by_case(admin):
+    costs = policy(admin, "1005")["return_costs"]  # 12,900원 3장
+    assert costs["change_of_mind_whole"]["refund"] == 38700 - 5000
+    assert costs["change_of_mind_part"]["refund_by_quantity"] == {"1개": 10400, "2개": 23300}
+    assert costs["fault_confirmed"]["customer_pays"] == 0
+    assert costs["fault_not_confirmed"]["customer_pays"] == 5000 and costs["fault_not_confirmed"]["refund_by_quantity"]["1개"] == 7900
+
+
+def test_open_return_shows_only_its_own_case(admin):
+    costs = lambda n: admin.call("get_return_status", {"order_id": f"O-{n}"})["return_costs"]
+    assert costs(1007)["settled"] == {"customer_pays": 5000, "refund": 34000, "basis": "이 반품 건에 정해진 금액"}
+    assert set(costs(1006)) == set(costs(1002)) == {"fault_confirmed", "fault_not_confirmed", "other_courier"}  # 검품 전
+    assert costs(1004)["change_of_mind_whole"]["refund"] == 16000 and "fault_confirmed" not in costs(1004)
+
+
+def test_quantity_change_shows_total_and_difference(admin):
+    rows = {r["quantity"]: r for r in admin.call("get_order_status", {"order_id": "O-1001"})["if_quantity_changed"]}
+    assert (rows[4]["total"], rows[4]["pay_more"], rows[4]["shipping_fee"]) == (51600, 23300, 0)
+    assert (rows[1]["total"], rows[1]["refund"]) == (15400, 12900) and 2 not in rows
+    assert "if_quantity_changed" not in admin.call("get_order_status", {"order_id": "O-1003"})
+
+
+def test_size_match_is_reversed(admin):
+    assert admin.call("get_product_options", {"product": "P1003"})["sizes_by_match"]["팬티 95"] == ["80A", "80B"]
+    assert "sizes_by_match" not in admin.call("get_product_options", {"product": "가죽 자켓"})
+
+
+def test_paid_total(admin):
+    assert admin.call("get_order_status", {"order_id": "O-1001"})["paid_total"] == 28300

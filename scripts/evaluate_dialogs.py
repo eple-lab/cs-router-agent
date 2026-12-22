@@ -1,7 +1,7 @@
 """어드민 조회 대화를 정답셋으로 채점한다.
 
 하는 일
-1. uv run python scripts/evaluate_dialogs.py로 조정용 17개를 채점한다. 평가용은 --final을 붙여 한 번만 연다. 새로 만든 대화는 --set new다. --set action과 cost는 고객의 말만 있어 채점하지 않고 답변만 남긴다.
+1. uv run python scripts/evaluate_dialogs.py로 조정용 17개를 채점한다. 평가용은 --final을 붙여 한 번만 연다. 새로 만든 대화는 --set new다. --set action, cost, fee는 고객의 말만 있어 채점하지 않고 답변만 남긴다.
 2. 차례마다 처리, 조회 도구와 대상, 꼭 들어갈 값(must), 나오면 안 되는 값(forbid)을 본다. 처리 요청이라 상담원에게 넘긴 답은 내용이 맞으면 ANSWER로 인정한다. 한 차례라도 틀리면 그 대화는 틀린 것이다.
 3. 날짜는 2026-08-24와 8월 24일을, 숫자는 100,000과 10만을 같은 값으로 본다. 띄어쓰기는 무시한다. "불가|어렵"처럼 |로 나눈 값은 하나만 있으면 된다.
 4. 앞 차례의 답은 정답이 아니라 에이전트가 실제로 한 답을 쓴다.
@@ -16,6 +16,7 @@
 2026-12-22  eple  새 평가 대화(--set new)와 여러 표현 허용 추가
 2026-12-22  eple  답변 없이 유형과 처리만 보는 --no-answer 추가
 2026-12-22  eple  에이전트와 같게 용건 나누기를 켬
+2026-12-23  eple  비용 안내 새 대화(--set fee) 추가
 """
 
 import argparse
@@ -131,7 +132,7 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     parser.add_argument("--final", action="store_true", help="평가용을 채점한다. 한 번만 연다")
-    parser.add_argument("--set", choices=["golden", "new", "action", "cost"], default="golden")
+    parser.add_argument("--set", choices=["golden", "new", "action", "cost", "fee"], default="golden")
     parser.add_argument("--only", default="", help="조정용 중 일부만. 예: C-001,C-005")
     parser.add_argument("--no-answer", action="store_true", help="답변 모델을 부르지 않고 유형과 처리만 본다")
     args = parser.parse_args()
@@ -148,7 +149,7 @@ def main() -> None:
         name = "new"
         talks = json.loads(Path("eval/dialog_cases.json").read_text(encoding="utf-8"))["conversations"]
 
-    if args.set in ("action", "cost"):
+    if args.set in ("action", "cost", "fee"):
         name = args.set
         cases = json.loads(Path(f"eval/{name}_cases.json").read_text(encoding="utf-8"))["conversations"]
         talks = [{"conv_id": c["conv_id"], "title": "", "pattern": "", "turns": [
@@ -180,7 +181,7 @@ def main() -> None:
                 "want": agent_turn["expect"].get("action", ""), "action": state["action"], "route": state["route"],
                 "asked": bool(state.get("needs_lookup")), "reason": state["reason"],
                 "lookups": [{"name": x["name"], "args": x["args"], "ok": "error" not in x["result"]} for x in state.get("lookups", [])],
-                "ungrounded": state.get("ungrounded", []), "handed": bool(state.get("needs_action")), "rewritten": bool(state.get("rewritten")), "leaked": [o for o in seen if o not in allowed],
+                "ungrounded": state.get("ungrounded", []), "handed": bool(state.get("needs_action")), "rewritten": bool(state.get("rewritten")), "cost_added": state.get("cost_added", 0), "leaked": [o for o in seen if o not in allowed],
                 "problems": grade(state, agent_turn["expect"]),
             })
         return {"id": case["conv_id"], "title": case["title"], "pattern": case["pattern"], "ok": not any(s["problems"] for s in steps), "steps": steps}
@@ -192,7 +193,7 @@ def main() -> None:
 
     steps = [s for r in rows for s in r["steps"]]
     failed = sum("호출 실패" in s["reason"] for s in steps)
-    if args.set in ("action", "cost"):
+    if args.set in ("action", "cost", "fee"):
         print(f"대화 {len(rows)}개, {len(steps)}차례를 저장함 (채점하지 않음)")
     else:
         print(f"대화 {sum(r['ok'] for r in rows)}/{len(rows)}  차례 {sum(not s['problems'] for s in steps)}/{len(steps)}"

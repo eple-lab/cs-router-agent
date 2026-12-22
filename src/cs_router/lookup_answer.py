@@ -3,7 +3,7 @@
 하는 일
 1. 모델이 조회 도구를 고르고, 코드가 실행해 결과를 돌려준다. 한 답변에 최대 3번이다.
 2. 자료에 없는 숫자나 할 수 없는 처리를 약속하는 말이 있으면 한 번 다시 쓰게 하고, 그래도 있으면 보내지 않고 상담원에게 넘긴다.
-   반품·교환을 할 수 있다고 안내하면서 배송비를 빠뜨려도 한 번 다시 쓰게 한다.
+   반품·교환 비용은 경우에 맞는 금액과 조건이 있는지 본다. 다시 써도 빠져 있으면 코드가 그 문장을 붙인다.
 3. 반품 처리 기간을 넘긴 건은 현재 상태를 알리고 상담원에게 넘긴다.
 4. 다른 사이트에서 산 주문이면 그쪽 고객센터를 안내하고 범위 밖으로 처리한다.
 5. 조회만 한다. 고객이 접수, 변경, 환불 같은 처리를 원하면 상담원에게 넘긴다.
@@ -16,6 +16,7 @@
 2026-12-22  eple  다른 사이트 주문 처리, 접수된 반품 안내 추가
 2026-12-22  eple  할 수 없는 처리를 약속하는 말 검사, 처리 요청은 상담원 이관
 2026-12-22  eple  반품·교환 안내에 배송비가 빠지면 다시 쓰기
+2026-12-23  eple  배송비라는 말이 아니라 필요한 금액과 조건이 있는지 보고, 끝까지 빠지면 코드가 붙임
 """
 
 from __future__ import annotations
@@ -23,11 +24,13 @@ from __future__ import annotations
 import json
 import logging
 import re
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from cs_router.admin import TOOLS, Admin
 from cs_router.answer import ANSWER_MODEL, split_chapters
+from cs_router.fees import missing_costs
 from cs_router.routers import wrap_inquiry
 
 log = logging.getLogger(__name__)
@@ -43,10 +46,10 @@ PROMISE = re.compile(
 )
 UNGROUNDED_MESSAGE = "정확한 값을 다시 확인해야 해서 상담원에게 연결해 드리겠습니다."
 ACTION_MESSAGE = "요청하신 처리는 상담원이 도와드려야 합니다. 상담원에게 연결해 드리겠습니다."
-REWRITE = """방금 답변에 자료에 없는 숫자나 네가 할 수 없는 처리를 해 주겠다는 말이 있거나, 반품·교환 배송비가 빠졌다. 고쳐서 다시 쓴다. 나머지 내용은 그대로 둔다.
-- 반품·교환을 할 수 있다고 안내한다면 return_fees의 배송비를 금액과 함께 알린다. 하자나 오배송이면 검품에서 확인되면 모두몰이 부담하지만 접수할 때는 발생할 수 있다고 쓴다.
+REWRITE = """방금 답변을 고쳐서 다시 쓴다. 아래 "고칠 점"에 적힌 것만 고치고 나머지 내용은 그대로 둔다.
 - 자료에 없는 숫자는 빼고 자료의 표기를 그대로 쓴다.
-- 변경, 취소, 접수, 교환, 환불, 주문을 해 주겠다거나 진행하겠냐고 묻는 말은 뺀다. 필요하면 상담원에게 연결해 드리겠다고 쓴다."""
+- 변경, 취소, 접수, 교환, 환불, 주문을 해 주겠다거나 진행하겠냐고 묻는 말은 뺀다. 필요하면 상담원에게 연결해 드리겠다고 쓴다.
+- 빠진 내용은 금액과 조건을 바꾸지 않고 답변에 자연스럽게 넣는다."""
 
 LOOKUP_GUIDE = """너는 온라인 쇼핑몰 '모두몰'의 상담원이다. 아래 매뉴얼과 조회 도구의 결과만 근거로 고객에게 답한다.
 
@@ -69,7 +72,11 @@ LOOKUP_GUIDE = """너는 온라인 쇼핑몰 '모두몰'의 상담원이다. 아
 - 고객이 이미 말한 것(세탁하지 않음, 미개봉, 바꿀 옵션 등)은 다시 묻지 않는다.
 - 상담원에게 넘길 때는 무엇을 넘기는지와 아직 처리 전이라는 점을 알린다.
 - 매뉴얼에 없는 조건이나 예외를 덧붙이지 않는다.
-- 수령 후 교환·반품을 안내할 때는 신청 기간(며칠)과 비용을 숫자로 알린다.
+- 수령 후 교환·반품을 안내할 때는 신청 기간(며칠)과 비용을 숫자로 알린다. 신청 기간은 단순 변심과 사이즈에만 적용된다. 하자나 오배송을 말한 고객에게는 기한 날짜를 말하지 말고 기간과 무관하게 접수된다고 알린다.
+- 반품·교환 비용은 return_costs에서 고객의 경우에 맞는 것을 고른다. 나중에 예상보다 많이 떼이면 항의가 되므로, 하자나 오배송이면 확인된 때(모두몰 부담)와 확인되지 않은 때의 금액을 모두 알린다.
+- 환불받을 금액을 물으면 배송비만 말하지 말고 refund의 금액도 알린다.
+- 주문 수량을 바꾸는 비용은 if_quantity_changed에서 총액과 더 내거나 돌려받을 금액(pay_more, refund)을 알린다.
+- 다른 택배사로 보내겠다고 하면 선불이라는 점과 지정 운임을 넘는 금액은 고객 부담이라는 점을 함께 알린다.
 - open_return이 있으면 이미 접수된 반품·교환이 있다고 알리고, 새로 접수하라고 하지 않는다. 진행 단계나 비용을 물었으면 get_return_status도 조회한다.
 - is_external_channel이 true면 모두몰에서 확인할 수 없다고 알리고 주문한 사이트의 고객센터를 안내한다.
 - 안 된다고 답할 때는 이유와 매뉴얼에 있는 다른 방법이나 예외를 함께 안내한다.
@@ -93,6 +100,10 @@ LOOKUP_GUIDE = """너는 온라인 쇼핑몰 '모두몰'의 상담원이다. 아
 
 
 class LookupDraft(BaseModel):
+    return_reason: Literal["none", "change", "fault", "unknown"] = Field(description="이번 문의가 반품·교환의 가능 여부나 비용에 관한 것이면 그 사유. change는 단순 변심·사이즈, fault는 하자·오배송·상세페이지 오표기, unknown은 사유를 모름. 진행 단계나 도착일만 묻거나 반품과 상관없으면 none")
+    return_part: Literal["whole", "part", "unknown"] = Field(description="주문한 것을 전부 반품하면 whole, 일부만이면 part, 모르거나 상관없으면 unknown")
+    asks_refund: bool = Field(description="고객이 돌려받을 금액이나 얼마가 빠지고 들어오는지를 물었는가")
+    other_courier: bool = Field(description="고객이 롯데택배가 아닌 택배사나 편의점 택배로 반품을 보내는 것을 말했는가")
     message: str = Field(description="고객에게 보낼 1~4문장")
     needs_info: bool = Field(description="상품명, 주문번호, 개봉 여부를 몰라서 고객이 물은 값이나 가능 여부를 아직 다 알려 주지 못했는가. 공통 값만 알려 주고 나머지를 물었으면 true. 물은 것에 답했고 동의, 옵션 선택, 접수에 필요한 정보만 더 물었으면 false")
 
@@ -109,6 +120,23 @@ def numbers(text: str) -> set[float]:
     text = re.sub(r"(?<=\d),(?=\d{3})", "", text)
     found = re.findall(r"((?<![\d.])\d+\.\d+(?!\.?\d)|\d+)\s*(만)?", text)
     return {float(n) * (10_000 if man else 1) for n, man in found}
+
+
+def costs_of(found: list[dict]) -> tuple[dict | None, bool | None]:
+    """조회 결과에서 반품 비용과 반품 가능 여부를 찾는다. 나중에 조회한 것이 먼저다."""
+    for result in reversed(found):
+        for place in (result, result.get("after_delivery_return") or {}):
+            if place.get("return_costs"):
+                return place["return_costs"], place.get("return_allowed")
+    return None, None
+
+
+def says_date(message: str, day: str | None) -> bool:
+    """2026-08-31 같은 날짜를 8월 31일이나 08-31로도 말했는지 본다."""
+    if not day:
+        return False
+    month, date_ = int(day[5:7]), int(day[8:10])
+    return re.search(rf"(?<!\d)0?{month}\s?(월\s?|[-./])0?{date_}(?!\d)", message) is not None
 
 
 def make_lookup_answer(client, manual: str, model: str = ANSWER_MODEL):
@@ -154,18 +182,47 @@ def make_lookup_answer(client, manual: str, model: str = ANSWER_MODEL):
         asks_id = not found and ASKS_ID.search(draft.message) is not None  # 모델의 표시가 빠져도 되물은 것으로 본다
         out = {"message": draft.message, "needs_lookup": draft.needs_info or asks_id, "lookups": lookups, "found": bool(found)}
         known = numbers(f"{book}\n{admin.today}\n{talk}\n{json.dumps([x['result'] for x in lookups], ensure_ascii=False)}")
-        # 반품할 수 있는 건을 조회해 놓고 배송비를 말하지 않으면 접수 단계에서 항의가 생긴다(매뉴얼 6.4)
-        fees = any(x["name"] == "get_return_policy" and x["result"].get("return_fees") and not x["result"].get("return_open")
-                   and x["result"].get("return_allowed") is not False for x in lookups)
-        fee_missing = fees and "배송비" not in draft.message and "비용" not in draft.message
-        if (numbers(draft.message) - known) or promises(draft.message) or fee_missing:
+        costs, allowed = costs_of(found)
+        facts = list(found)
+        order_id = next((r["order_id"] for r in reversed(found) if r.get("order_id") and not r.get("is_external_channel")), None)
+        if costs is None and order_id and getattr(draft, "return_reason", "none") != "none":
+            # 모델이 반품 정책을 조회하지 않고 반품을 안내했다. 검사할 값은 코드가 직접 조회한다
+            policy = admin.call("get_return_policy", {"order_id": order_id, "product": None})
+            costs, allowed = costs_of([policy])
+            facts.append(policy)
+            known |= numbers(json.dumps(policy, ensure_ascii=False))
+
+        def lacking() -> list[str]:
+            """지금 답변에 빠진 비용 안내. 단순 변심으로 반품할 수 없는 건이면 비용을 묻지 않는다."""
+            reason = getattr(draft, "return_reason", "none")
+            if costs is None or (allowed is False and reason != "fault"):
+                return []
+            return missing_costs(costs, reason, getattr(draft, "return_part", "unknown"), getattr(draft, "asks_refund", False),
+                                 getattr(draft, "other_courier", False), numbers(draft.message), draft.message)
+
+        problems = lacking()
+        deadlines = {r.get("deadline") for r in facts}
+        if getattr(draft, "return_reason", "none") == "fault" and any(says_date(draft.message, d) for d in deadlines):
+            problems.append("(하자·오배송은 신청 기간과 무관하게 접수된다(매뉴얼 5.1). 신청 기한 날짜와 남은 날을 빼고, 기간과 무관하게 접수된다고 쓴다)")
+        if numbers(draft.message) - known:
+            problems.append("(자료에 없는 숫자가 있다)")
+        if promises(draft.message):
+            problems.append("(네가 할 수 없는 처리를 해 주겠다는 말이 있다)")
+        if problems:
+            guide = REWRITE + "\n\n[고칠 점]\n" + "\n".join(p if p.startswith("(") else f"- 빠진 내용: {p}" for p in problems)
             again = client.responses.parse(
-                model=model, input=[*messages, {"role": "assistant", "content": draft.message}, {"role": "system", "content": REWRITE}],
+                model=model, input=[*messages, {"role": "assistant", "content": draft.message}, {"role": "system", "content": guide}],
                 tools=TOOLS, tool_choice="none", text_format=LookupDraft,
             ).output_parsed
             if again is not None:
+                kept = {k: getattr(draft, k) for k in ("return_reason", "return_part", "asks_refund", "other_courier") if hasattr(draft, k)}
                 draft = again
+                for name, value in kept.items():  # 경우는 처음 판단을 쓴다. 다시 쓰며 바뀌면 검사를 피해 갈 수 있다
+                    setattr(draft, name, value)
                 out.update(message=draft.message, needs_lookup=draft.needs_info, rewritten=True)
+            if left := lacking():
+                draft.message = " ".join([draft.message.strip(), *left])
+                out.update(message=draft.message, cost_added=len(left))
         if promises(draft.message):
             log.warning("할 수 없는 처리를 약속하는 답변을 막음")
             return {**out, "action": "ESCALATE", "message": ACTION_MESSAGE, "needs_lookup": False, "needs_action": True}
