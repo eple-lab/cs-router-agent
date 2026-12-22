@@ -11,6 +11,7 @@
 
 이력
 2026-12-22  eple  처음 작성 — 어드민 조회 도구
+2026-12-22  eple  상세와 옵션의 값 나누기, 주문에 접수된 반품 표시
 """
 
 from __future__ import annotations
@@ -80,8 +81,8 @@ _PRODUCT = {"type": "string", "description": "상품명 또는 상품 ID"}
 _ORDER = {"type": "string", "description": "주문번호 (예: O-1001)"}
 
 TOOLS = [
-    _tool("get_product_detail", "상품 상세: 분류, 가격, 재고, 구성, 소재, 원산지, 보증서, 주문 제작 여부", {"product": _PRODUCT}),
-    _tool("get_product_options", "상품 옵션: 색상·사이즈 실측, 세트·개별 구매 가능 여부, 가격, 재고", {"product": _PRODUCT}),
+    _tool("get_product_detail", "상품 상세: 구성, 소재, 사이즈 실측과 매칭, 원산지, 재고·품절, 보증서, 주문 제작 여부와 기간", {"product": _PRODUCT}),
+    _tool("get_product_options", "판매 옵션: 고를 수 있는 색상·사이즈, 세트·낱개 구매 가능 여부, 가격", {"product": _PRODUCT}),
     _tool("get_restock_info", "재입고 예정과 확정 여부", {"product": _PRODUCT}),
     _tool(
         "get_shipping_policy",
@@ -93,7 +94,7 @@ TOOLS = [
             "address_region": {"type": ["string", "null"], "enum": [*REGIONS, None], "description": "배송 지역"},
         },
     ),
-    _tool("get_order_status", "주문 상태, 배송 정보, 변경 가능 여부", {"order_id": _ORDER}),
+    _tool("get_order_status", "주문·배송 단계, 변경 가능 여부, 접수된 반품·교환이 있는지", {"order_id": _ORDER}),
     _tool("get_return_status", "반품·교환 진행 단계, 경과 영업일, 처리 지연 여부", {"order_id": _ORDER}),
     _tool(
         "get_return_policy",
@@ -234,18 +235,16 @@ class Admin:
         detail = _pick(
             found, "product_id", "name", "price", "stock", "stock_note", "is_set", "components",
             "material", "material_note", "origin", "has_quality_cert", "made_to_order",
-            "made_to_order_days", "return_allowed", "return_blocked_reason", "soldout", "soldout_note",
+            "size_chart", "size_matching", "made_to_order_days", "return_allowed", "return_blocked_reason", "soldout", "soldout_note",
         )
         return {**detail, "category": self._category(found)["label"], "stock_scope": STOCK_SCOPE}
 
     def _get_product_options(self, product: str) -> dict:
         result = _pick(
-            self._product(product), "product_id", "name", "options", "size_chart", "size_matching",
-            "is_set", "components", "individual_purchase_allowed", "individual_purchase_note",
-            "price", "individual_prices", "stock", "stock_note", "soldout", "soldout_note",
-            "made_to_order",
+            self._product(product), "product_id", "name", "options", "is_set", "individual_purchase_allowed",
+            "individual_purchase_note", "price", "individual_prices", "made_to_order",
         )
-        return {**result, "stock_scope": STOCK_SCOPE}
+        return {**result, "stock": "상품 상세에서 확인"}
 
     def _get_restock_info(self, product: str) -> dict:
         found = self._product(product)
@@ -303,11 +302,19 @@ class Admin:
                 "window_days": category["return_window_days"], "basis": category["return_window_basis"],
                 "change_of_mind_fee": RETURN_FEES,
             }
+        # 고객이 말하지 않아도 이미 접수된 건을 알 수 있게 한다. 자세한 단계는 반품 조회로 본다
+        result["open_return"] = [
+            _pick(r, "type", "reason_stated", "requested_at", "stage", "shipping_fee_bearer")
+            for r in self._returns_of(order["order_id"]) if r["stage"] not in DONE_STAGES
+        ]
         result["refund_info_available"] = not order.get("is_external_channel", False)
         return result
 
     def _get_return_status(self, order_id: str) -> dict:
-        records = self._returns_of(self._order(order_id)["order_id"])
+        order = self._order(order_id)
+        records = self._returns_of(order["order_id"])
+        if order.get("is_external_channel"):
+            return _pick(order, "order_id", "is_external_channel", "external_channel_name")
         if not records:
             raise LookupFailed("반품·교환 접수 내역 없음")
         record = max(records, key=lambda r: r["requested_at"])
@@ -364,6 +371,7 @@ class Admin:
         open_ids = [r["return_id"] for r in self._returns_of(order["order_id"]) if r["stage"] not in DONE_STAGES]
         result.update(
             order_id=order["order_id"],
+            is_external_channel=bool(order.get("is_external_channel")),
             days_elapsed=elapsed,
             days_left=days_left,
             deadline=deadline,

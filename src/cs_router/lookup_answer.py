@@ -4,13 +4,15 @@
 1. 모델이 조회 도구를 고르고, 코드가 실행해 결과를 돌려준다. 한 답변에 최대 3번이다.
 2. 매뉴얼, 조회 결과, 대화에 없는 숫자가 답변에 있으면 보내지 않고 상담원에게 넘긴다.
 3. 반품 처리 기간을 넘긴 건은 현재 상태를 알리고 상담원에게 넘긴다.
-4. 조회만 한다. 접수, 변경, 환불은 하지 않는다.
-5. 숫자가 자료에 있는지만 본다. 숫자를 맞는 뜻으로 썼는지는 확인하지 못한다.
+4. 다른 사이트에서 산 주문이면 그쪽 고객센터를 안내하고 범위 밖으로 처리한다.
+5. 조회만 한다. 접수, 변경, 환불은 하지 않는다.
+6. 숫자가 자료에 있는지만 본다. 숫자를 맞는 뜻으로 썼는지는 확인하지 못한다.
 
 근거: docs/02-admin-lookup-plan.md
 
 이력
 2026-12-22  eple  처음 작성 — 조회 도구를 쓰는 답변
+2026-12-22  eple  다른 사이트 주문 처리, 접수된 반품 안내 추가
 """
 
 from __future__ import annotations
@@ -50,6 +52,8 @@ LOOKUP_GUIDE = """너는 온라인 쇼핑몰 '모두몰'의 상담원이다. 아
 - 주문을 조회했으면 물은 것과 함께 예정일(출고, 도착, 완료)도 알린다.
 - 가능 여부가 고객만 아는 조건(미개봉, 사용 여부 등)에 달렸으면 가능하다고 단정하지 말고, 조건을 알리고 그 상태를 묻는다.
 - 수령 후 교환·반품을 안내할 때는 신청 기간(며칠)과 비용을 숫자로 알린다.
+- open_return이 있으면 이미 접수된 반품·교환이 있다고 알리고, 새로 접수하라고 하지 않는다. 진행 단계나 비용을 물었으면 get_return_status도 조회한다.
+- is_external_channel이 true면 모두몰에서 확인할 수 없다고 알리고 주문한 사이트의 고객센터를 안내한다.
 - 안 된다고 답할 때는 이유와 매뉴얼에 있는 다른 방법이나 예외를 함께 안내한다.
 - 주문 제작 상품을 사려는 고객에게는 교환·반품이 안 된다는 점을 먼저 알린다.
 - 하자나 오배송이라고 하면 접수할 수 있다고 안내하고, 하자 여부는 입고 후 검품에서 정해진다고 알린다.
@@ -122,6 +126,8 @@ def make_lookup_answer(client, manual: str, model: str = ANSWER_MODEL):
             log.warning("근거 없는 숫자 %d개", len(unknown))
             return {**out, "action": "ESCALATE", "message": UNGROUNDED_MESSAGE, "needs_lookup": False,
                     "ungrounded": sorted(unknown)}
+        if any(r.get("is_external_channel") for r in found):
+            return {**out, "action": "OUT_OF_SCOPE", "needs_lookup": False}
         if any(r.get("over_sla") for r in found):
             return {**out, "action": "ESCALATE", "needs_lookup": False}
         return out

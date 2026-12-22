@@ -116,6 +116,9 @@ def test_grader():
     assert ev.has("무료배송은 10만 원부터", "100000") and not ev.has("140,000원", "40000") and not ev.has("2,500원", "5")
     look = [{"name": "get_shipping_policy", "args": {}, "result": {"product_id": "P4001"}}]
     want = {"action": "ANSWER", "tools": ["get_shipping_policy"], "tool_args": {"get_shipping_policy": {"product_id": "P4001"}}, "must": ["2500"], "forbid": ["40000"]}
+    either = {"action": "ANSWER", "must": ["불가|어렵"]}
+    assert ev.grade({"action": "HANDLE", "message": "교환은 어렵습니다"}, either) == []
+    assert ev.grade({"action": "HANDLE", "message": "교환됩니다"}, either)
     good = {"action": "HANDLE", "message": "2,500원입니다", "lookups": look}
     assert ev.grade(good, want) == []
     for bad in ({"lookups": []}, {"message": "모릅니다"}, {"message": "2,500원, 40,000원"}, {"needs_lookup": True}, {"action": "ESCALATE"}):
@@ -149,3 +152,8 @@ def test_product_name_alone_keeps_the_last_route():
     talk = Conversation(build_agent(classify, lambda s: {"message": "답", "needs_lookup": False}), admin)
     talk.say("배송비는요?")
     assert talk.say("캔버스화요")["route"] == "SHIPPING" and talk.say("안녕")["route"] == "OTHER"
+
+
+def test_external_order_is_out_of_scope():
+    out, _ = run({"is_external_channel": True}, "call", ("주문하신 사이트의 고객센터로 문의해 주세요.", False))
+    assert out["action"] == "OUT_OF_SCOPE" and "사이트" in out["message"]

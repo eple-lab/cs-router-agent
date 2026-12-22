@@ -287,3 +287,21 @@ def test_blocked_change_comes_with_return_terms(admin):
 
 def test_mentions(admin):
     assert admin.mentions("캔버스화 한 켤레요") and not admin.mentions("운동화요")
+
+
+def test_each_fact_has_one_tool(admin):
+    detail = admin.call("get_product_detail", {"product": "가죽 자켓"})
+    options = admin.call("get_product_options", {"product": "가죽 자켓"})
+    assert "size_chart" in detail and isinstance(detail["stock"], int) and "options" not in detail
+    assert "options" in options and "size_chart" not in options and not isinstance(options["stock"], int)
+
+
+def test_order_shows_open_return(admin):
+    assert admin.call("get_order_status", {"order_id": "O-1002"})["open_return"][0]["stage"] == "접수"
+    assert admin.call("get_order_status", {"order_id": "O-1001"})["open_return"] == []
+
+
+def test_external_order_is_marked_in_every_order_tool(admin):
+    for tool in ("get_order_status", "get_return_status"):
+        assert admin.call(tool, {"order_id": "O-1009"})["is_external_channel"] is True
+    assert policy(admin, "1009")["is_external_channel"] is True
